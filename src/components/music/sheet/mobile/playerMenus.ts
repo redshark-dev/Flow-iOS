@@ -22,12 +22,13 @@ const SYMBOLS: Record<string, string> = {
   download: "arrow.down.circle",
   share: "square.and.arrow.up",
   details: "info.circle",
+  "animated-artwork": "sparkles",
   "crossfade-pause": "waveform",
   "not-interested": "hand.thumbsdown",
   "block-artist": "nosign",
 };
 const TILES = ["download", "add-to-album", "share"];
-const EXTRAS = ["details", "crossfade-pause"];
+const EXTRAS = ["details", "animated-artwork", "crossfade-pause"];
 
 /** A song credited to several artists has one "view artist" action each, with the id appended. */
 const kindOf = (action: MusicMenuAction) => (action.id.startsWith("view-artist") ? "view-artist" : action.id);

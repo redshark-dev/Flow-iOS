@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { useAnimatedArtworkChoice } from "./animatedArtworkChoice";
 import { findOfficialVideo } from "./musicVideo";
 import { SETTINGS } from "./settings/schema";
 import { resolveStreamInfo } from "./streamResolution";
@@ -15,7 +16,9 @@ export function useMusicVideoClip(track: SongItem, wanted: boolean): string | nu
   const [enabled] = useBoolPref(SETTINGS.MUSIC_VIDEO_COVERS);
   const [clip, setClip] = useState<{ songId: string; url: string } | null>(null);
   const songId = track.videoId ?? track.id;
-  const active = enabled && wanted;
+  const choice = useAnimatedArtworkChoice(songId);
+  const allowed = choice.mode === "music_video" || (choice.mode === "auto" && enabled);
+  const active = allowed && wanted;
 
   useEffect(() => {
     if (!active) return;

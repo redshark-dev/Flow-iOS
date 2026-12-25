@@ -33,6 +33,7 @@ import { MusicArtwork } from "../MusicArtwork";
 import { MusicLyrics } from "../MusicLyrics";
 import { LyricsCoverBackground } from "../lyrics/LyricsCoverBackground";
 import { AnimatedArtworkLoop } from "../player/AnimatedArtworkLoop";
+import { AnimatedArtworkDialog } from "../player/AnimatedArtworkDialog";
 import { HiddenArtworkPlate } from "../player/HiddenArtworkPlate";
 import { useNowPlayingMenuActions } from "../useNowPlayingMenuActions";
 import { EqualizerSheet } from "./mobile/EqualizerSheet";
@@ -112,8 +113,15 @@ export function MobileFullLayer({
   const rootRef = useRef<HTMLDivElement>(null);
   const covered = useModalDialogOpen(true, rootRef);
   const [lyricsOptionsOpen, setLyricsOptionsOpen] = useState(false);
+  const [artworkPickerOpen, setArtworkPickerOpen] = useState(false);
   const [showTranslation, setShowTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
-  const menu = songMenu(useNowPlayingMenuActions(currentTrack, { onNavigate: onCloseOverlay }), useSleepTimerMenu());
+  const menu = songMenu(
+    useNowPlayingMenuActions(currentTrack, {
+      onNavigate: onCloseOverlay,
+      onOpenAnimatedArtwork: () => setArtworkPickerOpen(true),
+    }),
+    useSleepTimerMenu(),
+  );
   const playOnMenu = usePlayOnMenu();
   const controlled = useControlledDevice();
   const queue = useMusicPlayerStore((s) => s.queue);
@@ -135,7 +143,10 @@ export function MobileFullLayer({
 
   useEffect(() => {
     if (!isLyrics || !open) setLyricsOptionsOpen(false);
-    if (!open) setEqOpen(false);
+    if (!open) {
+      setEqOpen(false);
+      setArtworkPickerOpen(false);
+    }
   }, [isLyrics, open, setEqOpen]);
 
   const iconClass = "h-6 w-6 [stroke-width:2.3]";
@@ -313,6 +324,7 @@ export function MobileFullLayer({
 
         <LyricsOptions track={currentTrack} open={lyricsOptionsOpen} dark={dark} onClose={() => setLyricsOptionsOpen(false)} />
         {eqOpen && <EqualizerSheet dark={dark} onClose={() => setEqOpen(false)} />}
+        {artworkPickerOpen && <AnimatedArtworkDialog track={currentTrack} onClose={() => setArtworkPickerOpen(false)} />}
       </div>
     </GlassIslands>
   );
