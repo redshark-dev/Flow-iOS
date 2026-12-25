@@ -2,6 +2,7 @@ import { getAppMetadata } from "./appMetadata";
 import { getSystemMetadata } from "./systemMetadata";
 import { formatGraphics, getGraphicsReport } from "./graphicsReport";
 import { formatDiagnosticEvent, getDiagnosticEvents, recordDiagnostic } from "./diagnostics";
+import { formatBufferStall, getBufferStalls } from "./bufferDiagnostics";
 import type { PlayerErrorInfo } from "./playerError";
 import { copyText } from "./clipboard";
 
@@ -58,12 +59,17 @@ export async function buildPlayerReport(ctx: PlayerReportContext): Promise<strin
     ...detailLines,
   ]);
 
+  const bufferingStalls = section(
+    "Buffering stalls",
+    getBufferStalls().slice(-20).map(formatBufferStall),
+  );
+
   const recentEvents = section(
     "Recent events",
     getDiagnosticEvents().slice(-40).map(formatDiagnosticEvent),
   );
 
-  return [`Flow Desktop — playback diagnostics`, environment, failure, recentEvents]
+  return [`Flow Desktop — playback diagnostics`, environment, failure, bufferingStalls, recentEvents]
     .filter(Boolean)
     .join("\n\n");
 }

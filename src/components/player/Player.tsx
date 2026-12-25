@@ -5,6 +5,8 @@ import { Loader2, RotateCcw } from "lucide-react";
 import { PlayerErrorState } from "../ui/PlayerErrorState";
 import { CurrentVideoReminderButton } from "../watch/UpcomingReminderButton";
 import type { PlayerErrorInfo } from "../../lib/playerError";
+import { BufferStallTracker } from "../../lib/bufferDiagnostics";
+import { isNativePlayerActive as isNativePlaybackActive } from "../../lib/nativeVideoFacade";
 import { getString } from "../../lib/i18n/index";
 import { toggledLoop } from "../../lib/videoLoop";
 import { SUBTITLE_FONT_SCALES, usePlayerStore } from "../../store/usePlayerStore";
@@ -2274,8 +2276,12 @@ export const Player: React.FC<PlayerProps> = ({
         audioRef.current?.pause();
       }
     };
+    const webBufferTracker = new BufferStallTracker("web");
     const onVideoWaiting = () => {
       enterBuffering();
+      if (!isNativePlaybackActive()) {
+        webBufferTracker.start(video.currentTime, usePlayerStore.getState().currentVideo?.id ?? null);
+      }
       logPlayerEvent("html-video-waiting", {
         readyState: video.readyState,
         networkState: video.networkState,
@@ -2284,6 +2290,9 @@ export const Player: React.FC<PlayerProps> = ({
     };
     const onVideoStalled = () => {
       enterBuffering();
+      if (!isNativePlaybackActive()) {
+        webBufferTracker.start(video.currentTime, usePlayerStore.getState().currentVideo?.id ?? null);
+      }
       logPlayerEvent("html-video-stalled", {
         readyState: video.readyState,
         networkState: video.networkState,
@@ -2292,6 +2301,7 @@ export const Player: React.FC<PlayerProps> = ({
     };
     const resumeExternalAudio = (eventName: string) => {
       clearMediaBuffering();
+      webBufferTracker.end(video.currentTime);
       waitingSinceRef.current = null;
       if (playbackStartAtRef.current === null) playbackStartAtRef.current = Date.now();
       const audio = audioRef.current;
@@ -2369,6 +2379,7 @@ export const Player: React.FC<PlayerProps> = ({
     video.addEventListener("error", onVideoError);
 
     return () => {
+      webBufferTracker.reset();
       video.removeEventListener("waiting", onVideoWaiting);
       video.removeEventListener("stalled", onVideoStalled);
       video.removeEventListener("canplay", onVideoCanPlay);
