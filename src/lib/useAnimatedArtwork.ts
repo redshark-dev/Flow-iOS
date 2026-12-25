@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { proxyArtworkLoop } from "./api/images";
 import { artworkLoopFor, forgetArtworkLoop } from "./animatedArtwork";
+import { useAnimatedArtworkChoice } from "./animatedArtworkChoice";
 import { SETTINGS } from "./settings/schema";
 import { useBoolPref } from "./usePreference";
 import type { SongItem } from "../types/music";
@@ -10,18 +11,35 @@ import type { SongItem } from "../types/music";
 export const ATTEMPT_WAITS_MS = [0, 20_000, 40_000];
 
 /**
- * The proxied loop for this song while the setting is on, or null. A third-party service, so any
- * failure simply leaves the still cover on screen; a failed lookup is tried again twice while the
- * song stays on screen.
+ * The proxied loop for this song while the setting (or per-song choice) asks for it, or null.
+ * A third-party service, so any failure simply leaves the still cover on screen; a failed lookup
+ * is tried again twice while the song stays on screen.
  */
 export function useAnimatedArtwork(song: SongItem) {
   const [enabled] = useBoolPref(SETTINGS.MUSIC_ANIMATED_ARTWORK);
   const [loopUrl, setLoopUrl] = useState<string | null>(null);
   const songId = song.videoId ?? song.id;
+  const choice = useAnimatedArtworkChoice(songId);
+  const customUrl = choice.mode === "custom" ? choice.url : null;
+  const wantsApple = choice.mode === "apple" || (choice.mode === "auto" && enabled);
 
   useEffect(() => {
     setLoopUrl(null);
-    if (!enabled) return;
+    if (customUrl) {
+      let cancelled = false;
+      void proxyArtworkLoop(customUrl).then(
+        (url) => {
+          if (!cancelled) setLoopUrl(url);
+        },
+        () => {
+          if (!cancelled) setLoopUrl(null);
+        },
+      );
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!wantsApple) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const attempt = (index: number) => {
@@ -44,7 +62,7 @@ export function useAnimatedArtwork(song: SongItem) {
       if (timer) clearTimeout(timer);
     };
     // A queue update gives the same song a new object, which must not restart its loop.
-  }, [enabled, songId]);
+  }, [wantsApple, customUrl, songId]);
 
   const onFailed = useCallback(() => {
     forgetArtworkLoop(song);

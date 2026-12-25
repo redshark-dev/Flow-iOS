@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Add per-song animated artwork picker and manual release search (title, artist, album) in the music player menu (#51).
 - Add `Liquid` animated cover-color pool background, customizable `Lyrics color` (`Artwork` / `Controls` / `Neutral`), and `Colored song title` option to the music player (#50).
 - Log video buffering stalls (timestamp, video position, and duration) in playback diagnostics reports and display estimated data usage per quality inside `VideoDetailsDialog` (#49).
 - Port `Enumave/FlowiOS` (`2026-12-25`) native player improvements: clear/restore `WKWebView.underPageBackgroundColor` on iOS 15+, attach the `<video>` facade in pending mode immediately on takeover (avoiding WebKit double-starts and buffering seeks/play/pause/rate/volume until `AVPlayer` opens), and apply inline `!important` hole background clearing with restoration (#46).

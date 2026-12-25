@@ -1,4 +1,4 @@
-import { Blend, Disc3, Share2, SlidersHorizontal } from 'lucide-react';
+import { Blend, Disc3, Share2, SlidersHorizontal, Sparkles } from 'lucide-react';
 
 import { shareLink } from '../../lib/clipboard';
 import { isLocalMediaId } from '../../lib/localMediaId';
@@ -24,7 +24,7 @@ function videoIdOf(track: SongItem): string {
 /** The playing track's menu, shared by the full player and the music bar. */
 export function useNowPlayingMenuActions(
   track: SongItem | null,
-  options?: { onNavigate?: () => void; onOpenEqualizer?: () => void },
+  options?: { onNavigate?: () => void; onOpenEqualizer?: () => void; onOpenAnimatedArtwork?: () => void },
 ): MusicMenuAction[] {
   const openAddToAlbum = useAlbumLibraryStore((s) => s.openAddToAlbum);
   const radioActions = useTrackRadioAction(track);
@@ -40,8 +40,12 @@ export function useNowPlayingMenuActions(
   if (!track) return [];
 
   const onOpenEqualizer = options?.onOpenEqualizer;
+  const onOpenAnimatedArtwork = options?.onOpenAnimatedArtwork;
   const equalizerAction = onOpenEqualizer
     ? [{ id: 'equalizer', label: getString('music_equalizer'), icon: <SlidersHorizontal size={16} />, group: 'go' as const, onSelect: onOpenEqualizer }]
+    : [];
+  const artworkAction = onOpenAnimatedArtwork
+    ? [{ id: 'animated-artwork', label: getString('ios_animated_artwork_action'), icon: <Sparkles size={16} />, group: 'go' as const, onSelect: onOpenAnimatedArtwork }]
     : [];
   // As on Android: off until Flow restarts, while the saved setting stays on.
   const crossfadeAction = crossfadeOn
@@ -76,6 +80,7 @@ export function useNowPlayingMenuActions(
       onSelect: () => void shareLink(track.title, youtubeMusicWatchUrl(videoIdOf(track))),
     },
     ...detailsActions,
+    ...artworkAction,
     ...audioActions,
     ...blockActions,
   ];

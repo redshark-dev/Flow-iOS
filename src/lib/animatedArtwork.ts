@@ -237,6 +237,74 @@ async function lookUp(song: SongItem): Promise<string | null> {
   return askOtherReleases(version ?? song, asked);
 }
 
+export interface ArtworkSearchResult {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  url: string;
+}
+
+/** Manual search for animated artwork loops by title, artist, and optional album. */
+export async function searchArtworkLoops(query: {
+  title: string;
+  artist: string;
+  album?: string;
+}): Promise<ArtworkSearchResult[]> {
+  const title = query.title.trim();
+  const artist = query.artist.trim();
+  const album = query.album?.trim() ?? "";
+  const country = storefront();
+  const found: ArtworkSearchResult[] = [];
+  const seenUrls = new Set<string>();
+  const add = (id: string, name: string, by: string, al: string, url: string | null | undefined) => {
+    if (!url || seenUrls.has(url)) return;
+    seenUrls.add(url);
+    found.push({ id, title: name || title, artist: by || artist, album: al || album, url });
+  };
+
+  const directParams = [
+    title ? `s=${enc(title)}` : "",
+    artist ? `a=${enc(artist)}` : "",
+    album ? `al=${enc(album)}` : "",
+    `storefront=${enc(country)}`,
+  ].filter(Boolean);
+  if (directParams.length > 1) {
+    try {
+      const direct = await getJson<ArtworkAnswer>(`${ENDPOINT}?${directParams.join("&")}`);
+      add(direct.albumId ?? "direct", direct.name ?? title, direct.artist ?? artist, album, direct.animated);
+    } catch {
+      // Continue to catalog search below.
+    }
+  }
+
+  const term = [title, artist, album].filter(Boolean).join(" ").trim();
+  if (!term) return found;
+  const search = await getJson<{ results?: CatalogSong[] }>(
+    `${CATALOG_SEARCH}?term=${enc(term)}&entity=song&country=${enc(country)}&limit=12`,
+  );
+  const seenAlbums = new Set<string>();
+  for (const row of search.results ?? []) {
+    if (row.collectionId == null) continue;
+    const albumId = String(row.collectionId);
+    if (seenAlbums.has(albumId) || seenAlbums.size >= 4) continue;
+    seenAlbums.add(albumId);
+    try {
+      const answer = await getJson<ArtworkAnswer>(`${ENDPOINT}?id=${enc(albumId)}&storefront=${enc(country)}`);
+      add(
+        albumId,
+        row.trackName ?? answer.name ?? title,
+        row.artistName ?? answer.artist ?? artist,
+        row.collectionName ?? album,
+        answer.animated,
+      );
+    } catch {
+      // Skip releases that fail to answer.
+    }
+  }
+  return found;
+}
+
 /**
  * The HLS loop for a song's album, or null when it has none. Each album is asked about once and the
  * answer, loop or none, is kept for days, as the service asks of its clients. Throws when it can't answer.
