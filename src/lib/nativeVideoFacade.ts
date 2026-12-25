@@ -120,6 +120,17 @@ type Facade = {
   audioVolume: number;
   audioMuted: boolean;
   announced: { waiting: boolean; playing: boolean; ended: boolean };
+  /**
+   * True from the moment playback starts until the native player has opened. The page's video
+   * already answers (reports "loading", accepts `play()`/`pause()`/seeks/rate/volume), without
+   * sending IPC commands to a native player that does not exist yet.
+   */
+  pending: boolean;
+  /** A seek position the page asked for while pending (e.g. resuming where the person left off). */
+  pendingSeek: number | null;
+  /** Whether open settings were already handed to `native_player_open`, and which fields changed since. */
+  pendingSnapshotTaken: boolean;
+  pendingDirty: { intent: boolean; rate: boolean; volume: boolean };
   polling: boolean;
   timer: number;
   observer: MutationObserver | null;
@@ -129,7 +140,53 @@ let facade: Facade | null = null;
 const silencedAudio = new Set<HTMLAudioElement>();
 
 export function isNativePlayerActive(): boolean {
-  return facade !== null;
+  return facade !== null && !facade.pending;
+}
+
+export function isFacadePending(): boolean {
+  return facade?.pending ?? false;
+}
+
+export function pendingStartTime(): number {
+  return facade ? (facade.pendingSeek ?? facade.time) : 0;
+}
+
+export function wantsPlayback(): boolean {
+  return facade?.intent ?? false;
+}
+
+/**
+ * Snapshots the latest settings from a pending facade to pass to `native_player_open`, clearing
+ * queued deltas so `markNativeOpened()` only flushes changes made while open was in flight.
+ */
+export function takePendingOpenSettings(): {
+  start: number;
+  sought: boolean;
+  autoplay: boolean;
+  rate: number;
+  volume: number;
+  muted: boolean;
+} {
+  const current = facade;
+  if (!current) {
+    return { start: 0, sought: false, autoplay: true, rate: 1, volume: 1, muted: false };
+  }
+  const external = hasExternalAudio(current.rootSelector);
+  const volume = external ? current.audioVolume : current.videoVolume;
+  const muted = external ? current.audioMuted : current.videoMuted;
+  const sought = current.pendingSeek !== null;
+  const start = current.pendingSeek ?? current.time;
+  current.pendingSeek = null;
+  current.pendingSnapshotTaken = true;
+  current.pendingDirty = { intent: false, rate: false, volume: false };
+  return {
+    start,
+    sought,
+    autoplay: current.intent,
+    rate: current.rate,
+    volume,
+    muted: muted || volume === 0,
+  };
 }
 
 export function nativePlayerKind(): NativePlayerKind | null {
@@ -216,6 +273,10 @@ function send(command: string, args?: Record<string, unknown>) {
 }
 
 function pushVolume(current: Facade) {
+  if (current.pending) {
+    current.pendingDirty.volume = true;
+    return;
+  }
   const external = hasExternalAudio(current.rootSelector);
   const volume = external ? current.audioVolume : current.videoVolume;
   const muted = external ? current.audioMuted : current.videoMuted;
@@ -308,10 +369,20 @@ function standInForVideo(current: Facade) {
       const total = duration(current);
       const target = Number.isFinite(total) ? clamp(value, 0, total) : Math.max(value, 0);
       const now = performance.now();
-      current.seek = { target, at: now };
       current.time = target;
       current.timeAt = now;
       current.announced.ended = false;
+      if (current.pending) {
+        // Not open yet: apply the position once opened, while still firing seek events for the page.
+        current.pendingSeek = target;
+        emit(current, "seeking");
+        window.setTimeout(() => {
+          emit(current, "seeked");
+          emit(current, "timeupdate");
+        }, 0);
+        return;
+      }
+      current.seek = { target, at: now };
       send("native_player_seek", { seconds: target });
       emit(current, "seeking");
       window.setTimeout(() => void poll(), 150);
@@ -323,6 +394,8 @@ function standInForVideo(current: Facade) {
   define(video, "seeking", { get: () => current.seek !== null });
   define(video, "readyState", {
     get: () => {
+      // Loading: not enough data to play yet, so the page shows its spinner instead of a frozen picture.
+      if (current.pending) return 2;
       if (!current.state) return realGet<number>(video, "readyState");
       if (!current.state.ready) return 0;
       return current.state.waiting ? 2 : 4;
@@ -338,7 +411,11 @@ function standInForVideo(current: Facade) {
     set: (value: number) => {
       if (!Number.isFinite(value) || value <= 0) return;
       current.rate = value;
-      send("native_player_set_rate", { rate: value });
+      if (current.pending) {
+        current.pendingDirty.rate = true;
+      } else {
+        send("native_player_set_rate", { rate: value });
+      }
       emit(current, "ratechange");
     },
   });
@@ -370,13 +447,17 @@ function standInForVideo(current: Facade) {
       current.intent = true;
       current.commandAt = now;
       current.startedAt = now;
-      if (current.state?.ended) {
-        current.time = 0;
-        current.timeAt = now;
-        current.announced.ended = false;
-        send("native_player_seek", { seconds: 0 });
+      if (current.pending) {
+        current.pendingDirty.intent = true;
+      } else {
+        if (current.state?.ended) {
+          current.time = 0;
+          current.timeAt = now;
+          current.announced.ended = false;
+          send("native_player_seek", { seconds: 0 });
+        }
+        send("native_player_play");
       }
-      send("native_player_play");
       if (wasPaused) emit(current, "play");
       return Promise.resolve();
     },
@@ -388,7 +469,11 @@ function standInForVideo(current: Facade) {
       current.timeAt = performance.now();
       current.intent = false;
       current.commandAt = current.timeAt;
-      send("native_player_pause");
+      if (current.pending) {
+        current.pendingDirty.intent = true;
+      } else {
+        send("native_player_pause");
+      }
       if (wasPlaying) emit(current, "pause");
     },
   });
@@ -627,7 +712,7 @@ function apply(current: Facade, state: NativeState) {
 
 async function poll() {
   const current = facade;
-  if (!current || current.polling) return;
+  if (!current || current.polling || current.pending) return;
   current.polling = true;
   const { swap } = current;
   const handedOver = swap?.handedOver;
@@ -650,7 +735,11 @@ async function poll() {
 }
 
 /** Starts standing in for the page's video (and silencing its audio element) for the native player. */
-export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
+export function attachFacade(
+  video: HTMLVideoElement,
+  start: FacadeStart,
+  options: { pending?: boolean } = {},
+) {
   detachFacade();
   const now = performance.now();
   const realDuration = realGet<number>(video, "duration");
@@ -680,6 +769,10 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     audioVolume: start.volume,
     audioMuted: start.muted,
     announced: { waiting: false, playing: false, ended: false },
+    pending: options.pending === true,
+    pendingSeek: null,
+    pendingSnapshotTaken: false,
+    pendingDirty: { intent: false, rate: false, volume: false },
     polling: false,
     timer: 0,
     observer: null,
@@ -696,6 +789,42 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     current.observer = new MutationObserver(() => adoptElements(current));
     current.observer.observe(root, { childList: true, subtree: true });
   }
+  if (current.pending) {
+    // Loading: the page sees a video that is waiting for data.
+    current.announced.waiting = true;
+    emit(current, "waiting");
+    return;
+  }
+  current.timer = window.setInterval(() => void poll(), POLL_MS);
+  void poll();
+}
+
+/** The native player has opened: apply any changes asked for meanwhile and start following it. */
+export function markNativeOpened() {
+  const current = facade;
+  if (!current || !current.pending) return;
+  const now = performance.now();
+  current.pending = false;
+  current.attachedAt = now;
+  current.commandAt = now;
+  current.startedAt = current.intent ? now : null;
+  current.progress = { time: current.time, bufferedEnd: 0, at: now };
+  current.moved = { time: current.time, at: now };
+  if (current.pendingSeek !== null) {
+    current.seek = { target: current.pendingSeek, at: now };
+    send("native_player_seek", { seconds: current.pendingSeek });
+    current.pendingSeek = null;
+  }
+  if (current.pendingDirty.rate) {
+    send("native_player_set_rate", { rate: current.rate });
+  }
+  if (current.pendingDirty.volume) {
+    pushVolume(current);
+  }
+  if (!current.pendingSnapshotTaken || current.pendingDirty.intent) {
+    send(current.intent ? "native_player_play" : "native_player_pause");
+  }
+  current.pendingDirty = { intent: false, rate: false, volume: false };
   current.timer = window.setInterval(() => void poll(), POLL_MS);
   void poll();
 }

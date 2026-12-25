@@ -114,6 +114,7 @@ static SAVED_WEB_OPAQUE: AtomicBool = AtomicBool::new(true);
 static SAVED_WEB_BACKGROUND: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 static SAVED_SCROLL_BACKGROUND: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 static SAVED_ROOT_BACKGROUND: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
+static SAVED_UNDER_PAGE: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 /// The speed to play at (an `f32`'s bits). AVPlayer starts playing as soon as its rate is set above zero,
 /// so the speed is kept here and applied when playback starts or, if it is playing, at once.
 static DESIRED_RATE: AtomicU32 = AtomicU32::new(0x3F80_0000); // 1.0
@@ -1196,6 +1197,15 @@ unsafe fn make_see_through(web_view: *mut AnyObject, root_view: *mut AnyObject, 
         keep(&SAVED_ROOT_BACKGROUND, root_background);
 
         let clear: *mut AnyObject = msg_send![class!(UIColor), clearColor];
+        // iOS 15+: the colour WebKit paints under the page. Left alone it can fill a "transparent"
+        // page with a solid colour, which hides the player behind it.
+        let has_under_page: Bool =
+            msg_send![web_view, respondsToSelector: sel!(setUnderPageBackgroundColor:)];
+        if has_under_page.as_bool() {
+            let under_page: *mut AnyObject = msg_send![web_view, underPageBackgroundColor];
+            keep(&SAVED_UNDER_PAGE, under_page);
+            let _: () = msg_send![web_view, setUnderPageBackgroundColor: clear];
+        }
         let _: () = msg_send![web_view, setOpaque: Bool::NO];
         let _: () = msg_send![web_view, setBackgroundColor: clear];
         let _: () = msg_send![scroll_view, setOpaque: Bool::NO];
@@ -1218,6 +1228,7 @@ unsafe fn make_opaque_again(web_view: *mut AnyObject, root_view: *mut AnyObject)
     let web_background = take(&SAVED_WEB_BACKGROUND);
     let scroll_background = take(&SAVED_SCROLL_BACKGROUND);
     let root_background = take(&SAVED_ROOT_BACKGROUND);
+    let under_page = take(&SAVED_UNDER_PAGE);
     let ptr = |kept: &Option<Retained<AnyObject>>| {
         kept.as_ref().map_or(std::ptr::null_mut(), |object| Retained::as_ptr(object).cast_mut())
     };
@@ -1228,6 +1239,11 @@ unsafe fn make_opaque_again(web_view: *mut AnyObject, root_view: *mut AnyObject)
         let _: () = msg_send![web_view, setBackgroundColor: ptr(&web_background)];
         let _: () = msg_send![scroll_view, setBackgroundColor: ptr(&scroll_background)];
         let _: () = msg_send![root_view, setBackgroundColor: ptr(&root_background)];
+        let has_under_page: Bool =
+            msg_send![web_view, respondsToSelector: sel!(setUnderPageBackgroundColor:)];
+        if has_under_page.as_bool() {
+            let _: () = msg_send![web_view, setUnderPageBackgroundColor: ptr(&under_page)];
+        }
     }
 }
 
