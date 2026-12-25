@@ -439,7 +439,7 @@ replace_optional(
     '        <div\n'
     '          className="absolute start-4 top-16 z-40 w-[min(82vw,320px)] overflow-hidden rounded-xl border border-chrome-white/10 bg-chrome-popover p-2 text-chrome-white"\n',
     '      {active && (\n'
-    '        <div className={IS_ADAPTIVE_LAYOUT ? "absolute end-3 top-[max(0.75rem,calc(env(safe-area-inset-top,0px)+6px))] z-30 flex flex-row-reverse gap-2" : "absolute start-4 top-4 z-30 flex gap-2"}>\n'
+    '        <div className={IS_ADAPTIVE_LAYOUT ? "absolute end-3 top-[max(0.75rem,calc(env(safe-area-inset-top,0px)+6px))] z-30 flex flex-row-reverse gap-1.5" : "absolute start-4 top-4 z-30 flex gap-2"}>\n'
     '          <button\n'
     '            type="button"\n'
     "            aria-label={getString('shorts_short_settings')}\n"
@@ -450,12 +450,12 @@ replace_optional(
     '            }}\n'
     '            className={cx(\n'
     '              IS_ADAPTIVE_LAYOUT\n'
-    '                ? "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"\n'
+    '                ? "grid h-9 w-9 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"\n'
     '                : "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/55 text-chrome-white transition-colors hover:bg-chrome-black/75",\n'
     '              settingsOpen && "text-primary",\n'
     '            )}\n'
     '          >\n'
-    '            <Settings className={cx("h-[19px] w-[19px] transition-transform", settingsOpen && "rotate-90")} />\n'
+    '            <Settings className={cx("h-[18px] w-[18px] transition-transform", settingsOpen && "rotate-90")} />\n'
     '          </button>\n'
     '          {captions.length > 0 && (\n'
     '            <button\n'
@@ -468,12 +468,12 @@ replace_optional(
     '              }}\n'
     '              className={cx(\n'
     '                IS_ADAPTIVE_LAYOUT\n'
-    '                  ? "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"\n'
+    '                  ? "grid h-9 w-9 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"\n'
     '                  : "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/55 text-chrome-white transition-colors hover:bg-chrome-black/75",\n'
     '                selectedCaptionId !== "off" && "text-primary",\n'
     '              )}\n'
     '            >\n'
-    '              <Captions className="h-[19px] w-[19px]" />\n'
+    '              <Captions className="h-[18px] w-[18px]" />\n'
     '            </button>\n'
     '          )}\n'
     '        </div>\n'
@@ -1085,7 +1085,7 @@ replace_optional(
     "                  left,\n"
     "                  maxWidth: `calc(100vw - ${margin * 2}px)`,\n"
     "                  maxHeight: IS_ADAPTIVE_LAYOUT ? `${availHeight}px` : undefined,\n"
-    "                  zIndex: IS_ADAPTIVE_LAYOUT ? 130 : undefined,\n"
+    "                  zIndex: IS_ADAPTIVE_LAYOUT ? 150 : undefined,\n"
     '                  visibility: "visible",\n'
     "                  transformOrigin: `bottom ${horizontal}`,\n"
     "                },\n"
@@ -1105,7 +1105,7 @@ replace_optional(
     "              left,\n"
     "              maxWidth: `calc(100vw - ${margin * 2}px)`,\n"
     "              maxHeight: IS_ADAPTIVE_LAYOUT ? `${availHeight}px` : undefined,\n"
-    "              zIndex: IS_ADAPTIVE_LAYOUT ? 130 : undefined,\n"
+    "              zIndex: IS_ADAPTIVE_LAYOUT ? 150 : undefined,\n"
     '              visibility: "visible",\n'
     "              transformOrigin: `top ${horizontal}`,\n"
     "            },\n"
@@ -1155,7 +1155,7 @@ replace_optional(
     "      {IS_ADAPTIVE_LAYOUT && (\n"
     "        <div\n"
     '          aria-hidden="true"\n'
-    '          className="fixed inset-0 z-[129] bg-chrome-black/35 backdrop-blur-[2px] transition-opacity"\n'
+    '          className="fixed inset-0 z-[149] bg-chrome-black/35 backdrop-blur-[2px] transition-opacity"\n'
     "          onPointerDown={(event) => {\n"
     "            event.stopPropagation();\n"
     "          }}\n"
@@ -2127,6 +2127,46 @@ replace(
     '              {getString("top_bar_subscriptions_title")}\n'
     "            </h1>\n"
     "          )}\n",
+)
+
+# Under the floating top bar a row of chips scrolls away with its page, as on Home and Subscriptions.
+# Pinned, it stops below the bar with the page showing in the gap above it.
+PINNED = "src/components/layout/PinnedBar.tsx"
+replace(
+    PINNED,
+    'import { useIsPinned } from "../../lib/useIsPinned";\n',
+    'import { useIsPinned } from "../../lib/useIsPinned";\n'
+    'import { isNativeGlassEnabled } from "../../lib/nativeGlass";\n',
+)
+replace(
+    PINNED,
+    "  const pinned = useIsPinned(ref);\n",
+    "  const pinned = useIsPinned(ref);\n"
+    "  if (isNativeGlassEnabled()) return <div className={className}>{children}</div>;\n",
+)
+EXPLORE = "src/pages/ExploreCategories.tsx"
+replace(
+    EXPLORE,
+    "import { getString } from '../lib/i18n/index';\n",
+    "import { getString } from '../lib/i18n/index';\n"
+    "import { isNativeGlassEnabled } from '../lib/nativeGlass';\n",
+)
+replace(
+    EXPLORE,
+    '        <div className="sticky top-0 z-20 -mx-4 -mt-2 flex flex-col gap-4 border-b border-outline-soft bg-background px-4 pb-4 pt-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">\n',
+    '        <div className={`-mx-4 -mt-2 flex flex-col gap-4 px-4 pt-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 ${isNativeGlassEnabled() ? "" : "sticky top-0 z-20 border-b border-outline-soft bg-background pb-4"}`}>\n',
+)
+SECTIONS = "src/components/titles/details/SectionNav.tsx"
+replace(
+    SECTIONS,
+    'import { getString } from "../../../lib/i18n/index";\n',
+    'import { getString } from "../../../lib/i18n/index";\n'
+    'import { isNativeGlassEnabled } from "../../../lib/nativeGlass";\n',
+)
+replace(
+    SECTIONS,
+    "        className={`sticky top-0 z-20 -mt-px border-b",
+    '        className={`${isNativeGlassEnabled() ? "relative" : "sticky top-0"} z-20 -mt-px border-b',
 )
 
 print("ios-liquid-glass: done")

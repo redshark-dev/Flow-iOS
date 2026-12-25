@@ -4,6 +4,7 @@ import {
   Archive,
   Bell,
   Bug,
+  Car,
   CirclePlay,
   Download,
   Funnel,
@@ -59,13 +60,19 @@ import { SubscriptionsTab } from "../settings/tabs/SubscriptionsTab";
 import { WellbeingTab } from "../settings/tabs/WellbeingTab";
 import { AppIconPicker } from "./AppIconPicker";
 import { CodecChoice } from "./CodecChoice";
+import { CarPlayGuide } from "./CarPlayGuide";
 import {
   AppearanceRows,
+  CarPlayRows,
+  ContentRows,
   DownloadRows,
+  IntegrationRows,
   LanguageRows,
+  MusicRows,
   NotificationRows,
   PlaybackRows,
   QualityRows,
+  ResumeRewindRows,
   SecurityRows,
   WellbeingRows,
 } from "./DeviceRows";
@@ -74,6 +81,7 @@ import { LyricsProvidersBlock } from "./LyricsProvidersBlock";
 import { SponsorBlockDetails } from "./SponsorBlockDetails";
 import { TastePage, TopicsPage } from "./TastePages";
 import { ThemePalettes } from "./ThemePalettes";
+import { WatchButtonOrder } from "./WatchButtonOrder";
 
 export type IosPageId =
   | "home"
@@ -88,6 +96,8 @@ export type IosPageId =
   | "playback"
   | "lyricsproviders"
   | "buffer"
+  | "watchbuttons"
+  | "carplay"
   | "quality"
   | "content"
   | "musichome"
@@ -175,6 +185,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         title: "ios_section_watching",
         rows: [
           page("playback", "ios_page_playback", "ios_page_playback_summary", CirclePlay),
+          page("carplay", "ios_page_carplay", "ios_page_carplay_summary", Car),
           page("quality", "player_menu_quality", "ios_page_quality_summary", Gauge),
           page("content", "ios_page_content", "ios_page_content_summary", Rows2),
           page("integrations", "extensions_integrations", "ios_page_integrations_summary", Puzzle),
@@ -278,13 +289,13 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
     sources: [ContentTab, AppearanceRows],
     cards: [
       { title: "settings_group_nav_tabs", rows: ["settings_music_tab", "settings_start_page"] },
-      { title: "ios_section_style", rows: ["ios_tab_labels", "ios_hide_nav_on_scroll"] },
+      { title: "ios_section_style", rows: ["ios_bar_colours", "ios_tab_labels", "ios_hide_nav_on_scroll"] },
     ],
   },
   playerlook: {
     title: "settings_group_player_appearance",
     parent: "appearance",
-    sources: [PlayerTab, MusicTab, LyricsTab, QualityRows],
+    sources: [PlayerTab, MusicTab, LyricsTab, QualityRows, MusicRows],
     cards: [
       { title: "ios_section_seek_bar", rows: ["settings_idle_progress", "settings_frame_step"] },
       {
@@ -293,6 +304,8 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_music_player_background",
           "settings_hide_music_artwork",
           "settings_animated_artwork",
+          "ios_music_video_covers",
+          "ios_player_lyric_line",
           "settings_music_artwork_control_colors",
           "settings_music_plain_control_colors",
           "settings_music_split_transport",
@@ -350,9 +363,16 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
     ],
   },
 
+  carplay: {
+    title: "ios_page_carplay",
+    sources: [CarPlayRows],
+    cards: [{ rows: ["ios_carplay_audio_only"] }],
+    sections: [CarPlayGuide],
+  },
+  watchbuttons: { title: "ios_page_watch_buttons", parent: "playback", sections: [WatchButtonOrder] },
   playback: {
     title: "ios_page_playback",
-    sources: [PlayerTab, ContentTab, MusicTab, LyricsTab, QualityTab, PlaybackRows],
+    sources: [PlayerTab, ContentTab, MusicTab, LyricsTab, QualityTab, PlaybackRows, ResumeRewindRows, MusicRows],
     cards: [
       {
         title: "settings_group_playback",
@@ -363,6 +383,8 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_queue_autoplay",
           "settings_autoplay_delay",
           "settings_loop_every_video",
+          "ios_resume_rewind",
+          "ios_resume_rewind_min_pause",
         ],
       },
       {
@@ -426,6 +448,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
       {
         title: "settings_group_watch_page",
         rows: [
+          page("watchbuttons", "ios_page_watch_buttons", "ios_page_watch_buttons_summary"),
           "settings_related_videos",
           "settings_comments",
           "settings_comment_gifs",
@@ -446,7 +469,10 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_crossfade_skip",
           "settings_crossfade_albums",
           "settings_crossfade_curve",
+          "ios_song_gap",
+          "ios_fade_on_pause",
           "music_autoplay",
+          "ios_radio_similar",
           "settings_pause_when_muted",
           "settings_music_restore_queue",
           "settings_music_resume_long_tracks",
@@ -501,7 +527,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   },
   content: {
     title: "ios_page_content",
-    sources: [ContentTab, SubscriptionsTab],
+    sources: [ContentTab, SubscriptionsTab, ContentRows],
     cards: [
       {
         title: "home",
@@ -509,6 +535,8 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_home_feed",
           "settings_home_refresh_on_reselect",
           "settings_continue_watching",
+          "ios_home_autoplay",
+          "ios_hide_members_only",
           "settings_home_shorts_shelf",
           "settings_home_subscriptions",
           "settings_home_max_age",
@@ -556,11 +584,11 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   },
   integrations: {
     title: "extensions_integrations",
-    sources: [ExtensionsPage],
+    sources: [ExtensionsPage, IntegrationRows],
     cards: [
       {
         title: "extensions_sponsor_block",
-        rows: ["extensions_sponsor_block", page("sponsorblock", "ios_page_sponsorblock", "ios_page_sponsorblock_summary"), "extensions_submit_segments"],
+        rows: ["extensions_sponsor_block", "ios_sponsorblock_starts_off", page("sponsorblock", "ios_page_sponsorblock", "ios_page_sponsorblock_summary"), "extensions_submit_segments"],
       },
       {
         title: "ios_section_scrobbling",
@@ -571,6 +599,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         rows: [
           "extensions_de_arrow",
           "extensions_de_arrow_random_frame",
+          "ios_dearrow_titles_only",
           "extensions_de_arrow_thumbnails_only",
           "extensions_de_arrow_badge",
         ],

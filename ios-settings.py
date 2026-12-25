@@ -107,6 +107,20 @@ SETTINGS = [
     ("BRIGHTNESS_GESTURE", "brightness_gesture_enabled", "player", True, None, "device"),
     ("VOLUME_GESTURE", "volume_gesture_enabled", "player", True, None, "device"),
     ("PINCH_ZOOM", "pinch_zoom_enabled", "player", True, None, "device"),
+    ("RESUME_REWIND_SECONDS", "resume_rewind_seconds", "player", "0", ["0", "5", "10", "15", "20", "30"], "device"),
+    ("RESUME_REWIND_MIN_PAUSE", "resume_rewind_min_pause", "player", "30", ["0", "15", "30", "60", "120", "300"], "device"),
+    ("SPONSORBLOCK_STARTS_OFF", "sponsorblock_starts_off", "extensions", False, None, "profile"),
+    ("DEARROW_TITLES_ONLY", "dearrow_titles_only", "extensions", False, None, "profile"),
+    ("HIDE_MEMBERS_ONLY", "hide_members_only", "content", False, None, "profile"),
+    ("MUSIC_SONG_GAP_SECONDS", "music_song_gap_seconds", "player", "0", ["0", "1", "2", "3", "5", "10", "15"], "device"),
+    ("MUSIC_FADE_ON_PAUSE", "music_fade_on_pause", "player", False, None, "device"),
+    ("MUSIC_RADIO_SIMILAR", "music_radio_similar", "player", False, None, "profile"),
+    ("MUSIC_PLAYER_LYRIC_LINE", "music_player_lyric_line", "player", False, None, "profile"),
+    ("MUSIC_VIDEO_COVERS", "music_video_covers", "player", False, None, "device"),
+    ("WATCH_BUTTONS", "watch_buttons", "player", "like,listen,share,save,download,note,-watched", "*", "profile"),
+    ("HOME_AUTOPLAY", "home_autoplay", "content", False, None, "device"),
+    ("BAR_COLOURS", "bar_colours", "appearance", "theme", ["theme", "music"], "device"),
+    ("CARPLAY_AUDIO_ONLY", "carplay_audio_only_enabled", "player", True, None, "device"),
     ("APP_LOCK", "app_lock_enabled", "content", False, None, "device"),
     ("APP_LOCK_GRACE_SECONDS", "app_lock_grace_seconds", "content", "0", ["0", "60", "300", "900", "1800"], "device"),
     ("HIDE_IN_APP_SWITCHER", "hide_in_app_switcher", "content", False, None, "device"),
@@ -371,6 +385,35 @@ with open("src/App.css", "a", encoding="utf-8", newline="\n") as f:
 """
     )
 print("appended to src/App.css")
+
+# Settings slides in over the page it is opened from, and its pages over each other.
+MOTION = "src/lib/usePageEnterMotion.ts"
+after(MOTION, 'import { MOTION_EASE, motionMs } from "./motion";\n', 'import { isPagePushRunning } from "./settingsTransition";\n')
+after(MOTION, "    shownKey.current = key;\n", "    if (isPagePushRunning()) return;\n")
+ROUTER = "src/components/layout/TabRouter.tsx"
+after(
+    ROUTER,
+    'import { isMusicRoute } from "../../lib/musicRoutes";\n',
+    'import { stepWithPagePush } from "../../lib/settingsTransition";\n',
+)
+replace(
+    ROUTER,
+    "    if (!opensInMainWindow(to)) useTabsStore.getState().push(to, state);\n",
+    "    if (opensInMainWindow(to)) return;\n"
+    "    const from = currentEntry(activeTab(useTabsStore.getState())).pathname;\n"
+    '    stepWithPagePush(from, to, "forward", () => useTabsStore.getState().push(to, state));\n',
+)
+TABS = "src/store/useTabsStore.ts"
+before(TABS, "  goInTab,\n", "  currentEntry,\n")
+after(TABS, 'import { create } from "zustand";\n', 'import { stepWithPagePush } from "../lib/settingsTransition";\n')
+replace(
+    TABS,
+    '    if (next) set({ ...updateTab(current, next), action: NavigationType.Pop, cause: "history", lastStep: delta < 0 ? -1 : 1 });\n',
+    "    if (!next) return;\n"
+    '    stepWithPagePush(currentEntry(activeTab(current)).pathname, currentEntry(next), delta < 0 ? "back" : "forward", () =>\n'
+    '      set({ ...updateTab(get(), next), action: NavigationType.Pop, cause: "history", lastStep: delta < 0 ? -1 : 1 }),\n'
+    "    );\n",
+)
 
 # 4. The controller that keeps the phone in step with the settings.
 APP = "src/App.tsx"

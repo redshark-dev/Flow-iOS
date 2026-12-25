@@ -11,7 +11,7 @@ use tauri::State;
 
 use crate::errors::{AppError, ErrorResponse};
 use crate::models::channel::ChannelItem;
-use crate::models::music_stream::{MusicAudioQuality, MusicCodec};
+use crate::models::music_stream::{MusicAudioQuality, MusicCodec, MusicStreamInfo};
 use crate::models::search::SearchVideosRequest;
 use crate::models::video::VideoSummary;
 use crate::security::validation::{MAX_SEARCH_CHARS, search_query, validate_channel_id, validate_video_id};
@@ -63,6 +63,13 @@ unsafe extern "C" {
     fn flow_carplay_audio_pause();
     fn flow_carplay_audio_seek(seconds: f64);
     fn flow_carplay_audio_set_rate(rate: f64);
+    fn flow_carplay_audio_set_navigation(can_next: Bool, can_prev: Bool);
+    fn flow_carplay_audio_set_segments(json: *const c_char);
+    fn flow_carplay_audio_set_resume_rewind(seconds: f64, min_pause: f64);
+    fn flow_carplay_audio_set_sleep(seconds: f64);
+    fn flow_carplay_car_connected() -> Bool;
+    fn flow_carplay_has_widgets() -> Bool;
+    fn flow_carplay_shares_with_widgets() -> Bool;
     fn flow_carplay_audio_close();
     fn flow_carplay_audio_state_json() -> *mut c_char;
 }
@@ -230,6 +237,28 @@ pub struct AudioOnlyState {
     pub rate: f64,
     pub ended: bool,
     pub error: Option<String>,
+}
+
+/// A SponsorBlock segment the native player acts on by itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListeningSegment {
+    pub uuid: String,
+    pub start: f64,
+    pub end: f64,
+    /// `"skip"` | `"skip_once"` | `"mute"`
+    pub action: String,
+}
+
+/// What Settings says about the car and the widgets.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CarPlayStatus {
+    pub connected: bool,
+    /// Whether this copy of the app has widgets at all; sideloading tools can remove them.
+    pub has_widgets: bool,
+    /// Whether the app and its widgets share an app group, without which the widgets stay empty.
+    pub shares_with_widgets: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -533,6 +562,39 @@ pub async fn ios_carplay_resolve_video_search(
 /// Counts opens and closes, so a stream that resolves after a newer request is not played over it.
 static AUDIO_ONLY_REQUEST: AtomicU64 = AtomicU64::new(0);
 
+/// The local address of a video's sound, as a playlist where `AVPlayer` needs one.
+async fn local_audio(info: &MusicStreamInfo, streaming_manager: &StreamingManager) -> String {
+    let token = uuid::Uuid::new_v4().to_string();
+    let content_type = info
+        .mime_type
+        .split(';')
+        .next()
+        .unwrap_or("audio/mp4")
+        .to_string();
+    streaming_manager.register_music_stream(
+        token.clone(),
+        info.audio_url.clone(),
+        content_type,
+        info.user_agent.clone(),
+    );
+    let port = streaming_manager.get_port();
+    let media = format!("/stream/{token}");
+    let mut stream_url = format!("http://127.0.0.1:{port}{media}");
+    if hls::SERVE_AAC_AS_HLS
+        && info.mime_type.starts_with("audio/mp4")
+        && let Some(playlist) = hls::aac_playlist(port, &media).await
+    {
+        let hls_token = uuid::Uuid::new_v4().to_string();
+        streaming_manager.register_inline_session(
+            hls_token.clone(),
+            playlist.into_bytes(),
+            "application/vnd.apple.mpegurl".into(),
+        );
+        stream_url = format!("http://127.0.0.1:{port}/stream/{hls_token}");
+    }
+    stream_url
+}
+
 /// Resolves an audio-only stream for any YouTube video (preferring hardware-decoded AAC on iOS)
 /// and starts the headless native `AVPlayer` without touching MusicBrain or music history.
 #[tauri::command]
@@ -563,34 +625,13 @@ pub async fn ios_carplay_audio_only_open(
             .map_err(ErrorResponse::from)?,
     };
 
-    let token = uuid::Uuid::new_v4().to_string();
-    let content_type = info
-        .mime_type
-        .split(';')
-        .next()
-        .unwrap_or("audio/mp4")
-        .to_string();
-    streaming_manager.register_music_stream(
-        token.clone(),
-        info.audio_url.clone(),
-        content_type,
-        info.user_agent.clone(),
-    );
-    let port = streaming_manager.get_port();
-    let media = format!("/stream/{token}");
-    let mut stream_url = format!("http://127.0.0.1:{port}{media}");
-    if hls::SERVE_AAC_AS_HLS
-        && info.mime_type.starts_with("audio/mp4")
-        && let Some(playlist) = hls::aac_playlist(port, &media).await
-    {
-        let hls_token = uuid::Uuid::new_v4().to_string();
-        streaming_manager.register_inline_session(
-            hls_token.clone(),
-            playlist.into_bytes(),
-            "application/vnd.apple.mpegurl".into(),
-        );
-        stream_url = format!("http://127.0.0.1:{port}/stream/{hls_token}");
-    }
+    let live = crate::ios_live_radio::local_playlist(&info, &streaming_manager);
+    // A live stream starts where it is now, not where it was left.
+    let start_seconds = if live.is_some() { 0.0 } else { start_seconds };
+    let stream_url = match live {
+        Some(playlist) => playlist,
+        None => local_audio(&info, &streaming_manager).await,
+    };
 
     #[cfg(target_os = "ios")]
     {
@@ -740,6 +781,48 @@ pub fn ios_carplay_audio_only_set_rate(rate: f64) {
 
 #[cfg(target_os = "ios")]
 #[tauri::command]
+pub fn ios_carplay_audio_only_set_navigation(can_next: bool, can_prev: bool) {
+    run_on_main(move || unsafe { flow_carplay_audio_set_navigation(Bool::new(can_next), Bool::new(can_prev)) });
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_segments(segments: Vec<ListeningSegment>) -> Result<(), String> {
+    let json = c_string_clean(&serde_json::to_string(&segments).map_err(|e| e.to_string())?);
+    // SAFETY: main thread; the string lives for the synchronous call.
+    run_on_main(move || unsafe { flow_carplay_audio_set_segments(json.as_ptr()) });
+    Ok(())
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_resume_rewind(seconds: f64, min_pause_seconds: f64) {
+    run_on_main(move || unsafe { flow_carplay_audio_set_resume_rewind(seconds, min_pause_seconds) });
+}
+
+/// `None` takes the sleep timer back.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_sleep(seconds: Option<f64>) {
+    let seconds = seconds.map_or(-1.0, |seconds| seconds.max(0.0));
+    run_on_main(move || unsafe { flow_carplay_audio_set_sleep(seconds) });
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub async fn ios_carplay_status() -> Result<CarPlayStatus, String> {
+    // SAFETY: main thread; all three only read.
+    on_main_thread(Duration::from_secs(5), || unsafe {
+        CarPlayStatus {
+            connected: flow_carplay_car_connected().as_bool(),
+            has_widgets: flow_carplay_has_widgets().as_bool(),
+            shares_with_widgets: flow_carplay_shares_with_widgets().as_bool(),
+        }
+    })
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
 pub fn ios_carplay_audio_only_close() {
     AUDIO_ONLY_REQUEST.fetch_add(1, Ordering::AcqRel);
     run_on_main(|| unsafe { flow_carplay_audio_close() });
@@ -801,6 +884,30 @@ pub fn ios_carplay_audio_only_seek(_seconds: f64) {}
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub fn ios_carplay_audio_only_set_rate(_rate: f64) {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_navigation(_can_next: bool, _can_prev: bool) {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_segments(_segments: Vec<ListeningSegment>) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_resume_rewind(_seconds: f64, _min_pause_seconds: f64) {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_sleep(_seconds: Option<f64>) {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub async fn ios_carplay_status() -> Result<CarPlayStatus, String> {
+    Ok(CarPlayStatus::default())
+}
 
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]

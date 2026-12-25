@@ -3,8 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
 import { releaseBottomSpace, reserveBottomSpace } from "./bottomChrome";
+import { runningPageShift } from "./settingsTransition";
+import { BAR_ACCENT_VAR } from "./useBarColours";
 
 export const NATIVE_TAB_BAR_HEIGHT_VAR = "--ios-tabbar-height";
+export const NATIVE_SAFE_BOTTOM_VAR = "--ios-safe-bottom";
 export const NATIVE_TOP_BAR_HEIGHT_VAR = "--ios-topbar-height";
 export const NATIVE_APP_SAFE_TOP_VAR = "--ios-app-safe-top";
 export const NATIVE_MINI_PLAYER_BOTTOM_VAR = "--ios-mini-player-height";
@@ -140,7 +143,7 @@ export function readDomThemeAppearance(): { dark: boolean; accentHex: string | n
   const root = document.documentElement;
   const variant = root.getAttribute("data-theme-variant");
   const dark = variant !== "light";
-  const rawPrimary = getComputedStyle(root).getPropertyValue("--color-primary-val").trim();
+  const rawPrimary = root.style.getPropertyValue(BAR_ACCENT_VAR).trim() || getComputedStyle(root).getPropertyValue("--color-primary-val").trim();
   const accentHex = HEX_COLOR.test(rawPrimary) ? rawPrimary : null;
   return { dark, accentHex };
 }
@@ -259,9 +262,12 @@ export function applyNativeTabBarMetrics(metrics: NativeTabBarMetrics | null, ba
   const prev = document.documentElement.style.getPropertyValue(NATIVE_TAB_BAR_HEIGHT_VAR);
   if (height > 0) {
     document.documentElement.style.setProperty(NATIVE_TAB_BAR_HEIGHT_VAR, next);
+    const safeBottom = metrics && metrics.safeBottom > 0 ? Math.round(metrics.safeBottom) : 0;
+    document.documentElement.style.setProperty(NATIVE_SAFE_BOTTOM_VAR, `${safeBottom}px`);
     reserveBottomSpace(NATIVE_TAB_BAR_KEY, height);
   } else {
     document.documentElement.style.removeProperty(NATIVE_TAB_BAR_HEIGHT_VAR);
+    document.documentElement.style.removeProperty(NATIVE_SAFE_BOTTOM_VAR);
     releaseBottomSpace(NATIVE_TAB_BAR_KEY);
   }
   notifyTabBarHeight(height);
@@ -573,6 +579,7 @@ export function useNativeGlassTopBar({
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const mountedRef = useRef(false);
+  const shownLook = useRef<{ title: string; showBack: boolean; showMenu: boolean; showLogo: boolean; showSettings: boolean } | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -622,16 +629,16 @@ export function useNativeGlassTopBar({
     const { dark, accentHex } = readDomThemeAppearance();
     const animated = mountedRef.current;
     mountedRef.current = true;
+    // A bar on its way out keeps the title and buttons of the page it leaves with.
+    const look = { title, showBack, showMenu, showLogo, showSettings };
+    if (visible) shownLook.current = look;
 
     const configured = invoke<NativeTopBarMetrics>("ios_glass_configure_top_bar", {
       config: {
         visible,
         animated,
-        title,
-        showBack,
-        showMenu,
-        showLogo,
-        showSettings,
+        pageShift: runningPageShift(),
+        ...(shownLook.current ?? look),
         unreadCount,
         searching,
         searchPlaceholder,
