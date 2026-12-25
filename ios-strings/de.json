@@ -89,6 +89,8 @@
   "ios_deep_flow_footer": "Halte das Flow-Logo oder den Namen auf der Startseite gedrückt, um Deep Flow umzuschalten",
   "ios_deep_flow_on_search": "In der Suche anzeigen",
   "ios_deep_flow_on_search_summary": "Ein Deep-Flow-Schalter über den letzten Suchen",
+  "ios_details_quality_sizes": "Geschätzte Daten pro Qualität",
+  "ios_details_quality_sizes_loading": "Qualitätsgrößen werden ermittelt…",
   "ios_device_codecs": "Video-Codecs",
   "ios_device_info": "Geräteinfo",
   "ios_device_model": "Modell",

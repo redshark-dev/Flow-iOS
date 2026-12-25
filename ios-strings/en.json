@@ -89,6 +89,8 @@
   "ios_deep_flow_footer": "Long-press the Flow logo or name on Home to switch Deep Flow",
   "ios_deep_flow_on_search": "Show on search",
   "ios_deep_flow_on_search_summary": "A Deep Flow switch above recent searches",
+  "ios_details_quality_sizes": "Estimated data per quality",
+  "ios_details_quality_sizes_loading": "Checking quality sizes…",
   "ios_device_codecs": "Video codecs",
   "ios_device_info": "Device info",
   "ios_device_model": "Model",

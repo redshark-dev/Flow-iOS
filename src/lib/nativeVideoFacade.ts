@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { usePlayerStore } from "../store/usePlayerStore";
+import { BufferStallTracker } from "./bufferDiagnostics";
 
 /**
  * The native player's stand-in for the page's `<video>` element.
@@ -138,6 +139,7 @@ type Facade = {
 
 let facade: Facade | null = null;
 const silencedAudio = new Set<HTMLAudioElement>();
+const nativeBufferTracker = new BufferStallTracker("native");
 
 export function isNativePlayerActive(): boolean {
   return facade !== null && !facade.pending;
@@ -686,13 +688,17 @@ function apply(current: Facade, state: NativeState) {
   const waiting = state.waiting && current.intent;
   if (waiting && !current.announced.waiting) {
     current.announced.waiting = true;
+    const videoId = current.kind === "video" ? (usePlayerStore.getState().currentVideo?.id ?? null) : null;
+    nativeBufferTracker.start(state.time, videoId);
     emit(current, "waiting");
   } else if (!waiting && current.announced.waiting) {
     current.announced.waiting = false;
+    nativeBufferTracker.end(state.time);
     emit(current, "canplay");
   }
   if (state.playing && current.intent && !current.announced.playing) {
     current.announced.playing = true;
+    nativeBufferTracker.end(state.time);
     emit(current, "playing");
   } else if (!state.playing) {
     current.announced.playing = false;
@@ -858,6 +864,7 @@ export function nativePlayerTime(): number | null {
 /** Gives the elements back, and says where the video had got to, in seconds. */
 export function detachFacade(): number {
   const current = facade;
+  nativeBufferTracker.reset();
   if (!current) return 0;
   facade = null;
   const time = currentTime(current);
