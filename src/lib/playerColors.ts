@@ -10,8 +10,15 @@ import type { ThemeColors } from "./themes";
 import type { Rgb } from "./useDominantColor";
 
 /** Android's `MusicPlayerBackgroundStyle`, under the same names. */
-export type PlayerBackgroundStyle = "blur_gradient" | "blur" | "gradient" | "immersive" | "default";
-export const PLAYER_BACKGROUND_STYLES: readonly PlayerBackgroundStyle[] = ["blur_gradient", "blur", "gradient", "immersive", "default"];
+export type PlayerBackgroundStyle = "blur_gradient" | "blur" | "gradient" | "liquid" | "immersive" | "default";
+export const PLAYER_BACKGROUND_STYLES: readonly PlayerBackgroundStyle[] = ["blur_gradient", "blur", "gradient", "liquid", "immersive", "default"];
+
+export type LyricsColorMode = "artwork" | "controls" | "neutral";
+export const LYRICS_COLOR_MODES: readonly LyricsColorMode[] = ["artwork", "controls", "neutral"];
+
+export function isLyricsColorMode(value: string): value is LyricsColorMode {
+  return (LYRICS_COLOR_MODES as readonly string[]).includes(value);
+}
 
 export function isPlayerBackgroundStyle(value: string): value is PlayerBackgroundStyle {
   return (PLAYER_BACKGROUND_STYLES as readonly string[]).includes(value);
@@ -43,7 +50,7 @@ export interface BackdropColors {
 
 /** The artwork styles that have a light version; Immersive keeps its dark scrim over the photo. */
 export function canTurnLight(style: PlayerBackgroundStyle): boolean {
-  return style === "gradient" || style === "blur" || style === "blur_gradient";
+  return style === "gradient" || style === "blur" || style === "blur_gradient" || style === "liquid";
 }
 
 /** Light only when the user asked for it and the app itself is light. */
@@ -176,6 +183,23 @@ export function playerCssVariables({ roles, backdrop }: PlayerColors): Record<st
     "--color-on-primary": css(roles.onPrimary),
     "--color-on-primary-val": css(roles.onPrimary),
   };
+}
+
+/**
+ * The sung lyric line's foreground colour, as on Flow for Android:
+ * - `artwork`: lifted from the cover's accent swatch with guaranteed contrast
+ * - `controls`: matches the player's control primary colour
+ * - `neutral`: clean white on dark surfaces, near-black on light surfaces
+ */
+export function resolveLyricsAccent(
+  mode: LyricsColorMode,
+  { roles, backdrop, dark }: { roles: Roles; backdrop: BackdropColors; dark: boolean },
+): Rgb {
+  if (mode === "controls") return roles.primary;
+  if (mode === "artwork") {
+    return ensureContrastOn(withTone(backdrop.accent, dark ? 84 : 38), roles.surface, 4.5);
+  }
+  return dark ? WHITE : INK_DARK;
 }
 
 /**

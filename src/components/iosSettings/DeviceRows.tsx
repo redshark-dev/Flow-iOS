@@ -132,6 +132,17 @@ export function MusicRows() {
       <SwitchRow setting={SETTINGS.MUSIC_FADE_ON_PAUSE} title="ios_fade_on_pause" summary="ios_fade_on_pause_summary" />
       <SwitchRow setting={SETTINGS.MUSIC_RADIO_SIMILAR} title="ios_radio_similar" summary="ios_radio_similar_summary" />
       <SwitchRow setting={SETTINGS.MUSIC_PLAYER_LYRIC_LINE} title="ios_player_lyric_line" summary="ios_player_lyric_line_summary" />
+      <ChoiceRow
+        setting={SETTINGS.MUSIC_LYRICS_COLOR}
+        title="ios_lyrics_color"
+        summary="ios_lyrics_color_summary"
+        options={[
+          { value: "neutral", label: getString("ios_lyrics_color_neutral") },
+          { value: "artwork", label: getString("ios_lyrics_color_artwork") },
+          { value: "controls", label: getString("ios_lyrics_color_controls") },
+        ]}
+      />
+      <SwitchRow setting={SETTINGS.MUSIC_COLORED_TITLE} title="ios_colored_song_title" summary="ios_colored_song_title_summary" />
       <SwitchRow setting={SETTINGS.MUSIC_VIDEO_COVERS} title="ios_music_video_covers" summary="ios_music_video_covers_summary" />
     </>
   );

@@ -1,18 +1,22 @@
 import { useMemo, type CSSProperties } from "react";
 
 import type { ArtworkSwatches } from "./color/artworkSwatches";
-import { parseHex } from "./color/tone";
+import { css, parseHex } from "./color/tone";
 import {
+  isLyricsColorMode,
   isPlayerBackgroundStyle,
   playerColors,
   playerCssVariables,
   dockControlVariables,
   playerTurnsLight,
+  resolveLyricsAccent,
   toggleColorsOn,
+  type LyricsColorMode,
   type PlainControlColors,
   type PlayerBackgroundStyle,
   type PlayerColors,
 } from "./playerColors";
+import type { Rgb } from "./useDominantColor";
 import { SETTINGS } from "./settings/schema";
 import { darkVariantOf, scopeVariables, type ThemeVariant } from "./themes";
 import { useBoolPref, usePreference } from "./usePreference";
@@ -23,14 +27,17 @@ function usePlayerColorPrefs() {
   const [artworkControls] = useBoolPref(SETTINGS.MUSIC_ARTWORK_CONTROL_COLORS);
   const [plainValue] = usePreference(SETTINGS.MUSIC_PLAIN_CONTROL_COLORS);
   const [followLightTheme] = useBoolPref(SETTINGS.MUSIC_PLAYER_FOLLOW_LIGHT_THEME);
+  const [lyricsColorValue] = usePreference(SETTINGS.MUSIC_LYRICS_COLOR);
   const style: PlayerBackgroundStyle = isPlayerBackgroundStyle(styleValue) ? styleValue : "blur_gradient";
   const plainControls: PlainControlColors = plainValue === "app_theme" ? "app_theme" : "monochrome";
-  return { style, artworkControls, plainControls, followLightTheme };
+  const lyricsColor: LyricsColorMode = isLyricsColorMode(lyricsColorValue) ? lyricsColorValue : "neutral";
+  return { style, artworkControls, plainControls, followLightTheme, lyricsColor };
 }
 
 export interface FullPlayerColors {
   style: PlayerBackgroundStyle;
   colors: PlayerColors;
+  lyricsAccent: Rgb;
   /** Theme tokens for the variant the player is drawn in, plus the `--player-*` roles. */
   rootStyle: CSSProperties;
 }
@@ -42,20 +49,23 @@ export interface FullPlayerColors {
  */
 export function useFullPlayerColors(swatches: ArtworkSwatches | null): FullPlayerColors {
   const { theme, variant } = useTheme();
-  const { style, artworkControls, plainControls, followLightTheme } = usePlayerColorPrefs();
+  const { style, artworkControls, plainControls, followLightTheme, lyricsColor } = usePlayerColorPrefs();
   const appSurface = parseHex(theme.variants[variant].background) ?? { r: 0, g: 0, b: 0 };
   const light = playerTurnsLight(style, followLightTheme, appSurface);
   const scope: ThemeVariant = style === "default" ? variant : light ? "light" : darkVariantOf(variant);
 
   return useMemo(() => {
     const colors = playerColors({ swatches, style, app: theme.variants[scope], light, artworkControls, plainControls });
+    const dark = scope !== "light";
+    const lyricsAccent = resolveLyricsAccent(lyricsColor, { roles: colors.roles, backdrop: colors.backdrop, dark });
     const rootStyle = {
       ...scopeVariables(theme, scope),
       ...playerCssVariables(colors),
+      "--player-lyrics-accent": css(lyricsAccent),
       colorScheme: scope === "light" ? "light" : "dark",
     } as CSSProperties;
-    return { style, colors, rootStyle };
-  }, [swatches, style, theme, scope, light, artworkControls, plainControls]);
+    return { style, colors, lyricsAccent, rootStyle };
+  }, [swatches, style, theme, scope, light, artworkControls, plainControls, lyricsColor]);
 }
 
 /** A switched-on toggle in the dock, readable on the dock's own surface. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { contrastRatio, parseHex, tone } from "./color/tone";
-import { dockControlVariables, playerColors, playerCssVariables, playerTurnsLight, toggleColorsOn } from "./playerColors";
+import { dockControlVariables, playerColors, playerCssVariables, playerTurnsLight, resolveLyricsAccent, toggleColorsOn } from "./playerColors";
 import { BUILTIN_THEMES } from "./themes";
 
 const app = BUILTIN_THEMES[0]!.variants.dark;
@@ -43,6 +43,7 @@ describe("playerColors", () => {
   it("only turns light when asked, for a light app, on an artwork style", () => {
     const white = { r: 250, g: 250, b: 250 };
     expect(playerTurnsLight("blur", true, white)).toBe(true);
+    expect(playerTurnsLight("liquid", true, white)).toBe(true);
     expect(playerTurnsLight("blur", false, white)).toBe(false);
     expect(playerTurnsLight("default", true, white)).toBe(false);
     expect(playerTurnsLight("immersive", true, white)).toBe(false);
@@ -60,6 +61,13 @@ describe("playerColors", () => {
     const { color } = toggleColorsOn(surface, pale, lightApp, true, "monochrome");
     const [r, g, b] = color.match(/\d+/g)!.map(Number);
     expect(contrastRatio({ r: r!, g: g!, b: b! }, surface)).toBeGreaterThanOrEqual(4.5);
+  });
+  it("resolves lyrics accent for neutral, controls, and artwork modes with contrast", () => {
+    const { roles, backdrop } = playerColors({ swatches: dim, style: "liquid", app, light: false, artworkControls: true, plainControls: "monochrome" });
+    expect(resolveLyricsAccent("neutral", { roles, backdrop, dark: true })).toEqual({ r: 255, g: 255, b: 255 });
+    expect(resolveLyricsAccent("controls", { roles, backdrop, dark: true })).toEqual(roles.primary);
+    const art = resolveLyricsAccent("artwork", { roles, backdrop, dark: true });
+    expect(contrastRatio(art, roles.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

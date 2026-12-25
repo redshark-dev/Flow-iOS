@@ -26,6 +26,7 @@ export function MusicNowPlayingSettings() {
           { value: 'blur_gradient', label: getString('settings_music_player_background_blur_gradient') },
           { value: 'blur', label: getString('settings_music_player_background_blur') },
           { value: 'gradient', label: getString('settings_music_player_background_gradient') },
+          { value: 'liquid', label: getString('ios_music_player_background_liquid') },
           { value: 'immersive', label: getString('settings_music_player_background_immersive') },
           { value: 'default', label: getString('settings_music_player_background_default') },
         ]} />

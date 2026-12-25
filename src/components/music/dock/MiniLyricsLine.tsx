@@ -108,7 +108,7 @@ function KaraokeLine({
  * chosen animation and glow, as Android's mini player does. Lines fade into each other in a row one
  * line tall, so the title never moves; between lines and for unsynced lyrics it shows the artist.
  */
-export function MiniLyricsLine({ track, artist }: { track: SongItem; artist: string }) {
+export function MiniLyricsLine({ track, artist, inheritColor = false }: { track: SongItem; artist: string; inheritColor?: boolean }) {
   const lyricsFor = useLyricsStore((s) => s.videoId);
   const entries = useLyricsStore((s) => s.entries);
   const isSynced = useLyricsStore((s) => s.isSynced);
@@ -164,7 +164,7 @@ export function MiniLyricsLine({ track, artist }: { track: SongItem; artist: str
 
   const line = index !== null ? lines[index] : undefined;
   return (
-    <div ref={hostRef} className="relative mt-0.5 text-[13px] font-medium text-chrome-neutral-100" style={{ height: ROW_HEIGHT, overflowX: "clip" }}>
+    <div ref={hostRef} className={`relative mt-0.5 text-[13px] font-medium ${inheritColor ? "text-current" : "text-chrome-neutral-100"}`} style={{ height: ROW_HEIGHT, overflowX: "clip" }}>
       <AnimatePresence initial={false}>
         <motion.div
           key={line && look ? `line-${index}` : "artist"}
