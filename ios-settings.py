@@ -116,6 +116,8 @@ SETTINGS = [
     ("MUSIC_FADE_ON_PAUSE", "music_fade_on_pause", "player", False, None, "device"),
     ("MUSIC_RADIO_SIMILAR", "music_radio_similar", "player", False, None, "profile"),
     ("MUSIC_PLAYER_LYRIC_LINE", "music_player_lyric_line", "player", False, None, "profile"),
+    ("MUSIC_LYRICS_COLOR", "music_lyrics_color", "player", "neutral", ["artwork", "controls", "neutral"], "profile"),
+    ("MUSIC_COLORED_TITLE", "music_colored_title", "player", False, None, "profile"),
     ("MUSIC_VIDEO_COVERS", "music_video_covers", "player", False, None, "device"),
     ("WATCH_BUTTONS", "watch_buttons", "player", "like,listen,share,save,download,note,-watched", "*", "profile"),
     ("HOME_AUTOPLAY", "home_autoplay", "content", False, None, "device"),

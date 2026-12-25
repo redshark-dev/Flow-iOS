@@ -308,6 +308,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "ios_player_lyric_line",
           "settings_music_artwork_control_colors",
           "settings_music_plain_control_colors",
+          "ios_colored_song_title",
           "settings_music_split_transport",
           "settings_music_seek_bar",
           "settings_music_player_follow_light_theme",
@@ -318,6 +319,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         rows: [
           "lyrics_alignment",
           "lyrics_background",
+          "ios_lyrics_color",
           "lyrics_animation",
           "lyrics_glow",
           "lyrics_blur_other_lines",

@@ -40,6 +40,8 @@ export const IOS_SETTINGS: SettingEntry[] = [
   { title: "ios_fade_on_pause", summary: "ios_fade_on_pause_summary", keywords: ["volume", "resume"], category: "music" },
   { title: "ios_radio_similar", summary: "ios_radio_similar_summary", keywords: ["listenbrainz", "endless radio", "autoplay"], category: "music" },
   { title: "ios_player_lyric_line", summary: "ios_player_lyric_line_summary", keywords: ["karaoke", "sung line"], category: "lyrics" },
+  { title: "ios_lyrics_color", summary: "ios_lyrics_color_summary", keywords: ["colour", "color", "artwork", "controls", "neutral"], category: "lyrics" },
+  { title: "ios_colored_song_title", summary: "ios_colored_song_title_summary", keywords: ["colour", "color", "title", "accent"], category: "appearance" },
   { title: "ios_music_video_covers", summary: "ios_music_video_covers_summary", keywords: ["motion", "canvas", "animated"], category: "appearance" },
   { title: "ios_home_autoplay", summary: "ios_home_autoplay_summary", keywords: ["feed", "preview", "muted", "inline"], category: "content" },
   { title: "ios_bar_colours", summary: "ios_bar_colours_summary", keywords: ["tab bar", "accent", "cover"], category: "appearance" },

@@ -43,8 +43,6 @@ import { PlaybackControls } from "./mobile/PlaybackControls";
 import { songMenu, usePlayOnMenu, useSleepTimerMenu } from "./mobile/playerMenus";
 import { MarqueeText } from "../../iosSettings/MarqueeText";
 
-const WHITE = { r: 255, g: 255, b: 255 };
-
 /** What the other device plays, as a song: the one from the queue here when it came along. */
 function songOf({ now }: ControlledDevice, queue: SongItem[]): SongItem {
   const known = queue.find((song) => (song.videoId ?? song.id) === now.video);
@@ -132,6 +130,7 @@ export function MobileFullLayer({
 
   const dark = playerColors.rootStyle.colorScheme !== "light";
   const { roles } = playerColors.colors;
+  const [coloredTitle] = useBoolPref(SETTINGS.MUSIC_COLORED_TITLE);
   const lyricsOnCover = lyricsBackground !== "player" ? lyricsCover : null;
 
   useEffect(() => {
@@ -205,7 +204,7 @@ export function MobileFullLayer({
         <main className="relative flex min-h-0 flex-1 flex-col px-6">
           {isQueue || isLyrics ? (
             <>
-              <SongStrip track={shownTrack} onOpen={onBackToPlayer} />
+              <SongStrip track={shownTrack} coloredTitle={coloredTitle} onOpen={onBackToPlayer} />
               {/* In flow above the queue and lyrics so native glass controls below shift down instead of overlapping it. */}
               {musicError.errorInfo && (
                 <div className="relative z-20 flex shrink-0 justify-center pt-3" data-sheet-drag-ignore>
@@ -225,7 +224,7 @@ export function MobileFullLayer({
                   <MusicLyrics
                     track={currentTrack}
                     variant="pane"
-                    accent={dark ? WHITE : roles.primary}
+                    accent={playerColors.lyricsAccent}
                     backdrop={lyricsOnCover ? lyricsOnCover.backdrop : roles.surface}
                     active
                     className="-mx-6 h-full"
@@ -261,6 +260,7 @@ export function MobileFullLayer({
             <NowPlaying
               track={shownTrack}
               artworkHidden={playerColors.style === "immersive"}
+              coloredTitle={coloredTitle}
               onNavigate={onCloseOverlay}
               musicError={musicError}
             />
@@ -350,13 +350,13 @@ function LikeButton({ track }: { track: SongItem }) {
 }
 
 /** The song in small above the lyrics and the queue; a tap leads back to the cover. */
-function SongStrip({ track, onOpen }: { track: SongItem; onOpen: () => void }) {
+function SongStrip({ track, coloredTitle, onOpen }: { track: SongItem; coloredTitle: boolean; onOpen: () => void }) {
   return (
     <div className="relative z-10 flex shrink-0 items-center gap-3 pt-4">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-start">
         <MusicArtwork src={track.thumbnail} alt="" className="h-[58px] w-[58px] shrink-0 rounded-[10px] shadow-lg" />
         <span className="min-w-0 flex-1">
-          <MarqueeText className="text-[17px] font-semibold text-[var(--player-ink)]">
+          <MarqueeText className={`text-[17px] font-semibold ${coloredTitle ? "text-[var(--player-primary)]" : "text-[var(--player-ink)]"}`}>
             {track.title}
           </MarqueeText>
           <MarqueeText className={`text-[15px] ${DIM}`}>
@@ -393,11 +393,13 @@ function CoverError({ track, musicError }: { track: SongItem; musicError: Mobile
 function NowPlaying({
   track,
   artworkHidden,
+  coloredTitle,
   onNavigate,
   musicError,
 }: {
   track: SongItem;
   artworkHidden: boolean;
+  coloredTitle: boolean;
   onNavigate: () => void;
   musicError: MobileFullLayerProps["musicError"];
 }) {
@@ -423,7 +425,7 @@ function NowPlaying({
       </div>
       <div className="flex w-full items-center gap-3">
         <div className="min-w-0 flex-1">
-          <MarqueeText as="h1" className="text-[22px] font-bold leading-tight tracking-tight text-[var(--player-ink)]">
+          <MarqueeText as="h1" className="text-[22px] font-bold leading-tight tracking-tight" style={{ color: coloredTitle ? "var(--player-primary)" : "var(--player-ink)" }}>
             {track.title}
           </MarqueeText>
           <ArtistLinks artists={track.artists} onNavigate={onNavigate} className={`mt-0.5 block truncate text-lg ${DIM}`} />

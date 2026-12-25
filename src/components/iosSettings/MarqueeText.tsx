@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { SETTINGS } from "../../lib/settings/schema";
 import { useBoolPref } from "../../lib/usePreference";
@@ -6,6 +6,7 @@ import { useBoolPref } from "../../lib/usePreference";
 interface MarqueeTextProps {
   children?: ReactNode;
   className?: string;
+  style?: CSSProperties;
   as?: "span" | "div" | "h1" | "p";
   dir?: "auto" | "ltr" | "rtl";
 }
@@ -17,7 +18,7 @@ const PIXELS_PER_SECOND = 32;
  * Single-line text that gently scrolls when it overflows its container and the "Scrolling text"
  * preference is on; otherwise truncates cleanly with an ellipsis.
  */
-export function MarqueeText({ children, className = "", as: Tag = "span", dir = "auto" }: MarqueeTextProps) {
+export function MarqueeText({ children, className = "", style, as: Tag = "span", dir = "auto" }: MarqueeTextProps) {
   const [enabled] = useBoolPref(SETTINGS.SCROLLING_TEXT, true);
   const hostRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLSpanElement>(null);
@@ -52,6 +53,7 @@ export function MarqueeText({ children, className = "", as: Tag = "span", dir = 
     <Tag
       ref={hostRef as never}
       dir={dir}
+      style={style}
       className={`block min-w-0 overflow-hidden whitespace-nowrap ${scrolling ? "flow-marquee-host" : "truncate"} ${className}`}
     >
       {scrolling ? (

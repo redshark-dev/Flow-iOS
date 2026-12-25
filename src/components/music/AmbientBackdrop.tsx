@@ -29,6 +29,10 @@ function washFor(style: PlayerBackgroundStyle): CSSProperties | null {
       return {
         background: `linear-gradient(to bottom, ${at("ground", 0.4)} 0%, ${at("accent", 0.22)} 30%, ${at("base", 0.34)} 55%, ${at("ground", 0.8)} 80%, ${at("ground", 0.95)} 100%)`,
       };
+    case "liquid":
+      return {
+        background: `radial-gradient(ellipse 90% 70% at 20% 20%, ${at("accent", 0.34)} 0%, transparent 65%), linear-gradient(to bottom, ${at("ground", 0.18)} 0%, ${at("ground", 0.72)} 100%)`,
+      };
     // A scrim over the photo, so the controls stay readable.
     case "immersive":
       return {
@@ -91,6 +95,28 @@ export function AmbientBackdrop({ imageSrc, style = "blur_gradient", artworkPlac
 
   return (
     <div className={`${EASE} pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[var(--player-ground)]`}>
+      {shown === "liquid" && (
+        <div className="flow-liquid-layer absolute inset-0 overflow-hidden">
+          <div
+            className="flow-liquid-pool flow-liquid-pool-a"
+            style={{
+              background: `radial-gradient(circle at 50% 50%, ${at("accent", 0.85)} 0%, ${at("accent", 0.32)} 46%, transparent 72%)`,
+            }}
+          />
+          <div
+            className="flow-liquid-pool flow-liquid-pool-b"
+            style={{
+              background: `radial-gradient(circle at 50% 50%, ${at("base", 0.9)} 0%, ${at("base", 0.38)} 48%, transparent 74%)`,
+            }}
+          />
+          <div
+            className="flow-liquid-pool flow-liquid-pool-c"
+            style={{
+              background: `radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--player-primary) 72%, transparent) 0%, ${at("accent", 0.25)} 45%, transparent 70%)`,
+            }}
+          />
+        </div>
+      )}
       {artworkOpacity && imageSrc && (
         <SoftBackdrop
           src={imageSrc}
