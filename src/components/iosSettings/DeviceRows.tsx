@@ -204,6 +204,16 @@ export function AppearanceRows() {
       <SwitchRow setting={SETTINGS.HAPTICS} title="ios_haptics" summary="ios_haptics_summary" />
       <SwitchRow setting={SETTINGS.CARD_FEEDBACK_BUTTONS} title="ios_card_feedback" summary="ios_card_feedback_summary" />
       <ChoiceRow
+        setting={SETTINGS.PLAYLIST_CARD_COLOR}
+        title="ios_playlist_card_color"
+        summary="ios_playlist_card_color_summary"
+        options={[
+          { value: "artwork", label: getString("ios_playlist_card_color_artwork") },
+          { value: "soft", label: getString("ios_playlist_card_color_soft") },
+          { value: "theme", label: getString("ios_playlist_card_color_theme") },
+        ]}
+      />
+      <ChoiceRow
         setting={SETTINGS.THUMBNAIL_SIZE}
         title="ios_thumbnail_size"
         summary="ios_thumbnail_size_summary"

@@ -15,12 +15,12 @@ Build **Flow for iOS** — a privacy-first, native-feeling YouTube and YouTube M
 - [x] Automatic Picture-in-Picture return on app reopen and single-swipe home gesture (#28)
 - [x] Reproducible dev shell (`flake.nix`), `./check`, CI (`ci.yml`, `pr-size.yml`), and Hard Fork workflow setup (#29)
 - [x] Daily upstream watcher for `Enumave/FlowiOS` and `Flow-Tube/Flow-Desktop` (#30)
+- [x] Full Flow for Android feature parity — listening controls, library enhancements, music player look & per-song animated artwork, live radio, diagnostics & quality sizes, playlist card colour & view modes, and Settings hierarchy (#45, #48, #49, #50, #51, #52)
 
 ## Upcoming Milestones
 
 - [ ] **First stable release** — stabilize playback, UI polish, and release pipeline to ship the first stable Flow for iOS release
 - [ ] **Apple CarPlay improvements** — expand, polish, and thoroughly test Apple CarPlay features (browsing, playback controls, and reliability in CarPlay)
-- [ ] **Full Flow for Android feature parity** — implement all remaining Flow for Android features on iOS (listening controls, library enhancements, music player features, visual parity, live radio, and remaining settings)
 - [ ] **Partial / clip video downloads** — allow downloading only selected timestamp ranges/segments of a video instead of the entire video
 - [ ] **Seamless cross-device control** — smooth, well-tested control and handoff across Flow iOS, Flow Desktop, and Flow for Android (Play On, remote transport, and sync reliability)
 - [ ] **Near-instant new-upload push notifications** — notify the user on iOS as soon as possible after a subscribed YouTube channel uploads a new video

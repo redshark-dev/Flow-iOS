@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Disc3, Plus } from "lucide-react";
+import { Disc3, LayoutGrid, List, Plus } from "lucide-react";
 import { getString } from "../lib/i18n/index";
 import { Button } from "../components/ui/Button";
 import { Select } from "../components/ui/Select";
 import { SearchInput } from "../components/ui/SearchInput";
 import { CategoryChips } from "../components/layout/CategoryChips";
 import { MusicItemCard } from "../components/music/MusicItemCard";
+import { MusicArtwork } from "../components/music/MusicArtwork";
 import { OpenPlaylistFileButton } from "../components/playlist/OpenPlaylistFileButton";
+import { loadPlaylistViewMode, savePlaylistViewMode, type PlaylistViewMode } from "../lib/playlistCardLook";
 import { useGridStyle } from "../lib/useGridColumns";
 import {
   albumDetailPath,
@@ -42,7 +44,13 @@ export const AlbumsLibrary: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<AlbumFilter>("All");
   const [sort, setSort] = useState<AlbumSort>("Recently Added");
+  const [viewMode, setViewMode] = useState<PlaylistViewMode>(() => loadPlaylistViewMode("music"));
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  const handleViewChange = (next: PlaylistViewMode) => {
+    setViewMode(next);
+    savePlaylistViewMode("music", next);
+  };
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
 
@@ -127,6 +135,27 @@ export const AlbumsLibrary: React.FC = () => {
             sticky={false}
             className="py-0"
           />
+
+          <div className="ms-auto inline-flex shrink-0 items-center rounded-xl bg-surface-container-low p-1" role="group" aria-label={getString("ios_playlist_view_toggle")}>
+            <button
+              type="button"
+              aria-pressed={viewMode === "grid"}
+              aria-label={getString("ios_view_grid")}
+              onClick={() => handleViewChange("grid")}
+              className={`rounded-lg p-1.5 transition-colors ${viewMode === "grid" ? "bg-primary text-on-primary" : "text-chrome-neutral-400 hover:text-chrome-neutral-100"}`}
+            >
+              <LayoutGrid size={16} />
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "list"}
+              aria-label={getString("ios_view_list")}
+              onClick={() => handleViewChange("list")}
+              className={`rounded-lg p-1.5 transition-colors ${viewMode === "list" ? "bg-primary text-on-primary" : "text-chrome-neutral-400 hover:text-chrome-neutral-100"}`}
+            >
+              <List size={16} />
+            </button>
+          </div>
         </div>
 
         {albums.length === 0 ? (
@@ -148,6 +177,30 @@ export const AlbumsLibrary: React.FC = () => {
             <p className="mt-1 max-w-sm text-sm text-chrome-neutral-500">
               {getString("albums_no_match_body")}
             </p>
+          </div>
+        ) : viewMode === "list" ? (
+          <div className="flex flex-col gap-2.5">
+            {visibleAlbums.map((album) => {
+              const item = storedAlbumToItem(album);
+              return (
+                <button
+                  key={album.id}
+                  type="button"
+                  onClick={() => navigate(albumDetailPath(album))}
+                  className="flex w-full items-center gap-3.5 rounded-xl bg-surface-container-low p-2.5 text-start transition-colors hover:bg-surface-container"
+                >
+                  <MusicArtwork src={item.thumbnail} alt={item.title} className="h-14 w-14 shrink-0 rounded-lg" />
+                  <span className="min-w-0 flex-1">
+                    <span dir="auto" className="block truncate text-sm font-semibold text-chrome-neutral-100">
+                      {item.title}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-chrome-neutral-400">
+                      {album.artists?.map((a) => a.name).join(", ") || `${album.tracks?.length ?? 0}`}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         ) : (
           <div className="flow-grid gap-y-6" style={gridStyle}>

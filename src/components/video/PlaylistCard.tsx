@@ -29,6 +29,15 @@ import { openActions } from '../common/openActions';
 import { alignToEnd, growFromPoint } from '../../lib/direction';
 import { hoverMotion } from '../../lib/platform';
 import { coverFit, type CoverFit } from '../../lib/coverFit';
+import {
+  isPlaylistCardColor,
+  playlistCardSurface,
+  playlistSheetMix,
+  type PlaylistCardColor,
+  type PlaylistViewMode,
+} from '../../lib/playlistCardLook';
+import { SETTINGS } from '../../lib/settings/schema';
+import { usePreference } from '../../lib/usePreference';
 import { SoftBackdrop } from '../ui/SoftBackdrop';
 
 interface PlaylistCardProps {
@@ -47,15 +56,14 @@ interface PlaylistCardProps {
   appendActions?: MediaMenuAction[];
   /** The widest the cover is drawn, in CSS px, for a row whose cards have a fixed width. */
   thumbnailWidth?: number;
+  layout?: PlaylistViewMode;
 }
-
-// The share of the cover's colour in each sheet, as on Android: the near sheet takes more.
-const NEAR_SHEET_TINT = 55;
-const FAR_SHEET_TINT = 35;
 
 /** A theme surface blended toward the cover's colour, or the plain surface until there is one. */
 function sheetTone(surface: string, tint: Rgb | null, amount: number): string {
-  return tint ? `color-mix(in oklab, var(${surface}), rgb(${tint.r} ${tint.g} ${tint.b}) ${amount}%)` : `var(${surface})`;
+  return tint && amount > 0
+    ? `color-mix(in oklab, var(${surface}), rgb(${tint.r} ${tint.g} ${tint.b}) ${amount}%)`
+    : `var(${surface})`;
 }
 
 const SHEET_CLASS = `pointer-events-none absolute aspect-video rounded-xl ${hoverMotion('transition-colors duration-200 ease-out motion-reduce:transition-none')}`;
@@ -71,6 +79,7 @@ export function StackedPlaylistThumbnail({
   videoCountText,
   overlay,
   thumbnailWidth,
+  cardColor = 'artwork',
 }: {
   thumbnailUrl?: string | null;
   title: string;
@@ -78,6 +87,7 @@ export function StackedPlaylistThumbnail({
   overlay?: React.ReactNode;
   /** The widest the cover is drawn, in CSS px; left out, the screen's pixel ratio decides. */
   thumbnailWidth?: number;
+  cardColor?: PlaylistCardColor;
 }) {
   // A YouTube cover is its first video's thumbnail, which an old upload may lack at the larger sizes.
   // Any other cover, such as album art or a local playlist's, is drawn as given.
@@ -102,18 +112,19 @@ export function StackedPlaylistThumbnail({
   };
   const swatches = useArtworkSwatches(useCoverColorSample(coverLoaded ? thumbnailUrl : null));
   const tint = swatches?.accent ?? swatches?.base ?? null;
+  const mix = playlistSheetMix(cardColor);
 
   return (
     <div className="relative w-full pt-2.5">
       <div
         aria-hidden="true"
         className={`${SHEET_CLASS} start-4 end-4 top-0 z-0`}
-        style={{ backgroundColor: sheetTone('--color-surface-container-high', tint, FAR_SHEET_TINT) }}
+        style={{ backgroundColor: sheetTone('--color-surface-container-high', tint, mix.far) }}
       />
       <div
         aria-hidden="true"
         className={`${SHEET_CLASS} start-2 end-2 top-1 z-[1]`}
-        style={{ backgroundColor: sheetTone('--color-surface-container-highest', tint, NEAR_SHEET_TINT) }}
+        style={{ backgroundColor: sheetTone('--color-surface-container-highest', tint, mix.near) }}
       />
 
       <div className="relative z-10 aspect-video w-full overflow-hidden rounded-xl bg-chrome-zinc-900">
@@ -154,10 +165,15 @@ export function PlaylistCard({
   thumbnailOverlay,
   appendActions = [],
   thumbnailWidth,
+  layout = 'grid',
 }: PlaylistCardProps) {
   const navigate = useNavigate();
   const [showMenu, setShowMenu] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
+  const [cardColorPref] = usePreference(SETTINGS.PLAYLIST_CARD_COLOR);
+  const cardColor: PlaylistCardColor = isPlaylistCardColor(cardColorPref) ? cardColorPref : 'artwork';
+  const cardSwatches = useArtworkSwatches(useCoverColorSample(cardColor === 'theme' ? null : playlist.thumbnailUrl));
+  const cardSurface = playlistCardSurface(cardColor, cardSwatches?.accent ?? cardSwatches?.base ?? null);
   const [isSaved, setIsSaved] = useState(Boolean(isInLibrary));
   const cardRef = useRef<HTMLDivElement>(null);
   const openCollectionDownload = useDownloadStore((state) => state.openCollection);
@@ -319,10 +335,14 @@ export function PlaylistCard({
     );
   };
 
+  const isList = layout === 'list';
   return (
     <div
       ref={cardRef}
-      className={`group ${COLOR_WASH_HOST} flex cursor-pointer flex-col gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
+      style={cardSurface ? { backgroundColor: cardSurface } : undefined}
+      className={`group ${COLOR_WASH_HOST} flex cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        isList ? 'flex-row items-center gap-3.5 p-2.5' : cardSurface ? 'flex-col gap-3 p-2.5' : 'flex-col gap-3'
+      }`}
       {...cardKeyboardProps(() => (onClick ? onClick(playlist) : navigate(playlistRoute)), onClick ? null : playlistRoute, playlist.title)}
       aria-label={playlist.title}
       onMouseEnter={wash.onMouseEnter}
@@ -340,15 +360,18 @@ export function PlaylistCard({
     >
       <ColorWash active={wash.isHovered} color={wash.color} alpha={0.2} bleed={6} />
 
-      <StackedPlaylistThumbnail
-        thumbnailUrl={playlist.thumbnailUrl}
-        title={playlist.title}
-        videoCountText={videoCountText}
-        overlay={thumbnailOverlay}
-        thumbnailWidth={thumbnailWidth}
-      />
+      <div className={isList ? 'w-36 shrink-0' : 'w-full'}>
+        <StackedPlaylistThumbnail
+          thumbnailUrl={playlist.thumbnailUrl}
+          title={playlist.title}
+          videoCountText={videoCountText}
+          overlay={thumbnailOverlay}
+          thumbnailWidth={isList ? 160 : thumbnailWidth}
+          cardColor={cardColor}
+        />
+      </div>
 
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 dir="auto" title={playlist.title} className="line-clamp-2 text-sm font-semibold leading-tight text-chrome-zinc-100 transition-colors group-hover:text-primary">
             {playlist.title}
@@ -363,7 +386,7 @@ export function PlaylistCard({
             type="button"
             onClick={openMenuFromDots}
             aria-label={getString('video_open_playlist_actions')}
-            className="mt-0.5 rounded-full p-1 text-chrome-zinc-500 opacity-0 transition-all duration-150 hover:bg-chrome-zinc-800 hover:text-chrome-zinc-200 group-hover:opacity-100"
+            className={`mt-0.5 rounded-full p-1 text-chrome-zinc-500 transition-all duration-150 hover:bg-chrome-zinc-800 hover:text-chrome-zinc-200 ${isList ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
           >
             <MoreVertical size={18} />
           </button>

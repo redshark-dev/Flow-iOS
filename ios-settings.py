@@ -139,6 +139,7 @@ SETTINGS = [
     ("TAB_LABELS", "tab_labels_enabled", "appearance", True, None, "device"),
     ("HIDE_NAV_ON_SCROLL", "hide_nav_on_scroll", "appearance", True, None, "device"),
     ("CARD_FEEDBACK_BUTTONS", "card_feedback_buttons", "appearance", False, None, "profile"),
+    ("PLAYLIST_CARD_COLOR", "playlist_card_color", "appearance", "artwork", ["artwork", "soft", "theme"], "profile"),
     ("THUMBNAIL_SIZE", "thumbnail_size", "appearance", "medium", ["compact", "medium", "large"], "device"),
     ("TRANSLATION_PROVIDER", "translation_provider", "content", "off", ["off", "google", "mymemory", "lingva", "simplytranslate", "libretranslate"], "device"),
     ("TRANSLATION_TARGET_LANGUAGE", "translation_target_language", "content", "app", "*", "device"),

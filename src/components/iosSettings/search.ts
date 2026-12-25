@@ -22,6 +22,7 @@ export const IOS_SETTINGS: SettingEntry[] = [
   { title: "ios_translate_with", summary: "ios_translate_with_summary", keywords: ["translation", "google", "lingva", "libretranslate", "comments", "titles"], category: "language" },
   { title: "ios_translate_to", summary: "ios_translate_to_summary", keywords: ["translation", "language", "comments", "titles"], category: "language" },
   { title: "ios_card_feedback", summary: "ios_card_feedback_summary", keywords: ["thumbs", "recommendations"], category: "appearance" },
+  { title: "ios_playlist_card_color", summary: "ios_playlist_card_color_summary", keywords: ["artwork", "soft", "theme", "playlists", "cards", "colour"], category: "appearance" },
   { title: "ios_thumbnail_size", summary: "ios_thumbnail_size_summary", keywords: ["compact", "list", "rows"], category: "appearance" },
   { title: "ios_tab_labels", summary: "ios_tab_labels_summary", keywords: ["names", "icons"], category: "appearance" },
   { title: "ios_hide_nav_on_scroll", keywords: ["bottom bar", "tab bar"], category: "appearance" },
