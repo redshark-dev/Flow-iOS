@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePlayerStore } from "../store/usePlayerStore";
-import { attachFacade, detachFacade, expectSourceSwap, type NativeState } from "./nativeVideoFacade";
+import {
+  attachFacade,
+  detachFacade,
+  expectSourceSwap,
+  isFacadePending,
+  isNativePlayerActive,
+  markNativeOpened,
+  pendingStartTime,
+  takePendingOpenSettings,
+  wantsPlayback,
+  type NativeState,
+} from "./nativeVideoFacade";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -394,6 +405,79 @@ describe("nativeVideoFacade", () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(swapFailed).toHaveBeenCalledTimes(1);
       expect(swapFailed).toHaveBeenCalledWith({ message, refused: false });
+      expect(onFailed).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("pending takeover while the native player is still opening", () => {
+    it("reports loading and sends no native IPC while pending", async () => {
+      const video = document.querySelector("video")!;
+      const waiting = vi.fn();
+      video.addEventListener("waiting", waiting);
+      attachFacade(
+        video,
+        { time: 0, autoplay: false, rate: 1, volume: 1, muted: false, onFailed: vi.fn(), onGone: vi.fn() },
+        { pending: true },
+      );
+      expect(isFacadePending()).toBe(true);
+      expect(isNativePlayerActive()).toBe(false);
+      expect(video.readyState).toBe(2);
+      expect(waiting).toHaveBeenCalledTimes(1);
+
+      await video.play();
+      video.currentTime = 42;
+      video.playbackRate = 1.5;
+      video.muted = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(invokeMock).not.toHaveBeenCalled();
+      expect(wantsPlayback()).toBe(true);
+      expect(pendingStartTime()).toBe(42);
+      expect(video.paused).toBe(false);
+    });
+
+    it("flushes pending seek, play/pause, rate, and volume on markNativeOpened", async () => {
+      invokeMock.mockResolvedValue(makeState({ ready: false, waiting: true }));
+      const video = document.querySelector("video")!;
+      attachFacade(
+        video,
+        { time: 0, autoplay: false, rate: 1, volume: 1, muted: false, onFailed: vi.fn(), onGone: vi.fn() },
+        { pending: true },
+      );
+      await video.play();
+      video.currentTime = 42;
+      video.playbackRate = 1.25;
+      video.volume = 0.5;
+      markNativeOpened();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(isFacadePending()).toBe(false);
+      expect(isNativePlayerActive()).toBe(true);
+      expect(invokeMock).toHaveBeenCalledWith("native_player_seek", { seconds: 42 });
+      expect(invokeMock).toHaveBeenCalledWith("native_player_set_rate", { rate: 1.25 });
+      expect(invokeMock).toHaveBeenCalledWith("native_player_set_volume", { volume: 0.5, muted: false });
+      expect(invokeMock).toHaveBeenCalledWith("native_player_play", undefined);
+    });
+
+    it("hands latest open settings via takePendingOpenSettings and resets load timeout", async () => {
+      invokeMock.mockResolvedValue(makeState({ ready: false, waiting: true }));
+      const onFailed = vi.fn();
+      const video = document.querySelector("video")!;
+      attachFacade(
+        video,
+        { time: 10, autoplay: true, rate: 1, volume: 1, muted: false, onFailed, onGone: vi.fn() },
+        { pending: true },
+      );
+      video.currentTime = 55;
+      video.pause();
+      await vi.advanceTimersByTimeAsync(6000);
+      const snapshot = takePendingOpenSettings();
+      expect(snapshot).toEqual({ start: 55, sought: true, autoplay: false, rate: 1, volume: 1, muted: false });
+
+      markNativeOpened();
+      await vi.advanceTimersByTimeAsync(5000);
+      // No redundant seek/pause because nothing changed after takePendingOpenSettings, and no early timeout.
+      expect(invokeMock).not.toHaveBeenCalledWith("native_player_seek", expect.anything());
+      expect(invokeMock).not.toHaveBeenCalledWith("native_player_pause", undefined);
       expect(onFailed).not.toHaveBeenCalled();
     });
   });

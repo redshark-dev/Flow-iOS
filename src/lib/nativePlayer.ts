@@ -14,10 +14,14 @@ import {
   attachFacade,
   detachFacade,
   expectSourceSwap,
+  isFacadePending,
   isNativePlayerActive,
+  markNativeOpened,
+  nativePlayerKind,
   nativePlayerTime,
-  realPause,
   snapshotSettings,
+  takePendingOpenSettings,
+  wantsPlayback,
   type NativePlayerKind,
   type PlaybackFailure,
 } from "./nativeVideoFacade";
@@ -203,6 +207,37 @@ function roundedHolePath(
   );
 }
 
+/** Original inline backgrounds saved before punching the native hole, to restore on close. */
+const heldBackgrounds = new Map<HTMLElement, { color: [string, string]; image: [string, string] }>();
+
+/**
+ * Clears an element's background with inline `!important`, beating any higher-specificity
+ * stylesheet rule or React inline background. Re-applied on each hole pass because React can
+ * rewrite inline styles during updates.
+ */
+function clearBackground(element: HTMLElement) {
+  if (!element.hasAttribute(HOLE_ATTR)) element.setAttribute(HOLE_ATTR, "");
+  const style = element.style;
+  if (!heldBackgrounds.has(element)) {
+    heldBackgrounds.set(element, {
+      color: [style.getPropertyValue("background-color"), style.getPropertyPriority("background-color")],
+      image: [style.getPropertyValue("background-image"), style.getPropertyPriority("background-image")],
+    });
+  }
+  style.setProperty("background-color", "transparent", "important");
+  style.setProperty("background-image", "none", "important");
+}
+
+function releaseBackgrounds() {
+  for (const [element, before] of heldBackgrounds) {
+    const put = (name: string, [value, priority]: [string, string]) =>
+      value ? element.style.setProperty(name, value, priority) : element.style.removeProperty(name);
+    put("background-color", before.color);
+    put("background-image", before.image);
+  }
+  heldBackgrounds.clear();
+}
+
 /**
  * Makes a hole in the page where the player is, so that the native picture behind the web view shows
  * through. The player's own box and its parents stop painting a background. Everything else lies under
@@ -229,17 +264,18 @@ function applyHole() {
   const root = activeRoot();
   const content = activeContent();
   if (!root || !content) return;
-  if (!content.hasAttribute(HOLE_ATTR)) content.setAttribute(HOLE_ATTR, "");
-  if (!root.hasAttribute(HOLE_ATTR)) root.setAttribute(HOLE_ATTR, "");
+  clearBackground(content);
+  clearBackground(root);
   for (let element = root.parentElement; element; element = element.parentElement) {
-    if (element.hasAttribute(HOLE_ATTR)) continue;
     const style = getComputedStyle(element);
-    if (style.backgroundImage !== "none" || !isClear(style.backgroundColor)) element.setAttribute(HOLE_ATTR, "");
+    if (element.hasAttribute(HOLE_ATTR) || style.backgroundImage !== "none" || !isClear(style.backgroundColor)) {
+      clearBackground(element);
+    }
   }
   // GlobalVideoPlayer mounts a pointer-events-none glow host behind the docked player; make its
   // solid backdrop transparent so the native AVPlayer behind the webview shines through.
   document.querySelectorAll<HTMLElement>("[data-flow-glow-host]").forEach((host) => {
-    if (!host.hasAttribute(HOLE_ATTR)) host.setAttribute(HOLE_ATTR, "");
+    clearBackground(host);
   });
   const outer = root.closest<HTMLElement>(openedKind === "short" ? ".short-frame" : "[data-flow-player-frame]");
   const holeEl = outer && outer.clientWidth > 0 && outer.clientHeight > 0 ? outer : content;
@@ -528,6 +564,7 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
 }
 
 function removeHole() {
+  releaseBackgrounds();
   document.getElementById(STYLE_ID)?.remove();
   for (const element of document.querySelectorAll(`[${HOLE_ATTR}]`)) element.removeAttribute(HOLE_ATTR);
   uncut();
@@ -798,6 +835,19 @@ function applyFit() {
   void invoke("native_player_set_fit", { fit: videoPlayerMode === "pip" ? "fit" : videoFit }).catch(() => {});
 }
 
+/** Hands a pending `<video>` back to the web player if native open was aborted or failed. */
+function giveBackPending(
+  video: HTMLVideoElement,
+  reason: "video-changed" | "no-source" | "failed",
+  live: boolean,
+) {
+  const shouldPlay = wantsPlayback();
+  const lastTime = detachFacade();
+  if (reason === "video-changed" || !video.isConnected) return;
+  if (!live && Number.isFinite(lastTime) && lastTime > 0.3) leavePageAt(video, lastTime);
+  if (shouldPlay) void video.play().catch(() => {});
+}
+
 /** Hands the page's video, which has just started, to the native player. */
 async function takeOver(video: HTMLVideoElement) {
   const current = usePlayerStore.getState().currentVideo;
@@ -806,20 +856,55 @@ async function takeOver(video: HTMLVideoElement) {
   const frame = currentFrame("video", current.id);
   if (!frame) return;
   opening = true;
+  const initialSettings = { ...snapshotSettings(video), autoplay: true };
+  const initialStart = pagePlace(video);
+  // Stand in immediately (pending) so the web `<video>` is silenced before it outputs frames/audio
+  // and any seeks, pauses, rate or volume changes during stream resolution are preserved.
+  attachFacade(
+    video,
+    {
+      kind: "video",
+      rootSelector: "#flow-player-root",
+      time: initialStart,
+      ...initialSettings,
+      onFailed: (failure) => void giveUp(failure),
+      onGone: () => void closeNative("position"),
+    },
+    { pending: true },
+  );
+  let live = false;
   try {
     const info = await resolveStreamInfo(current.id);
+    live = !!info.isLive;
+    if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
+      giveBackPending(video, "video-changed", live);
+      return;
+    }
     // Without a playlist of its own a video stays with the page's player.
-    if (!info.hlsManifestUrl) return;
+    if (!info.hlsManifestUrl) {
+      pageOnly.set(current.id, Date.now());
+      giveBackPending(video, "no-source", live);
+      return;
+    }
     const { source: first } = await sourceFor(info, await planFor(current.id, info));
-    if (!first || usePlayerStore.getState().currentVideo?.id !== current.id || video.paused) return;
-    // Silenced before the native one starts, so no stretch of the video plays twice.
-    const settings = { ...snapshotSettings(video), autoplay: true };
-    realPause(video);
-    const live = !!info.isLive;
+    if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
+      giveBackPending(video, "video-changed", live);
+      return;
+    }
+    if (!first) {
+      pageOnly.set(current.id, Date.now());
+      giveBackPending(video, "no-source", live);
+      return;
+    }
+    const openArgs = takePendingOpenSettings();
     // AVPlayer starts a live broadcast at its live edge by itself.
-    const start = live ? 0 : pagePlace(video);
+    const start = live ? 0 : (openArgs.sought ? openArgs.start : pagePlace(video) || openArgs.start);
     const pickedAudio = nativeAudioChoice(current.id);
     await closing;
+    if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
+      giveBackPending(video, "video-changed", live);
+      return;
+    }
     try {
       await invoke("native_player_open", {
         url: first.url,
@@ -827,7 +912,10 @@ async function takeOver(video: HTMLVideoElement) {
         frame: currentFrame("video", current.id) ?? frame,
         backdrop: pageBackdrop(),
         settings: {
-          ...settings,
+          autoplay: openArgs.autoplay,
+          rate: openArgs.rate,
+          volume: openArgs.volume,
+          muted: openArgs.muted,
           maxSize: first.maxSize,
           title: current.title,
           artist: current.channelName,
@@ -845,24 +933,15 @@ async function takeOver(video: HTMLVideoElement) {
       recordPlayerEvent(`native player could not open ${current.id}: ${String(error)}`);
       // A timed-out open may still finish on the main thread; it must not play beside the page.
       void invoke("native_player_close").catch(() => {});
-      void video.play().catch(() => {});
+      giveBackPending(video, "failed", live);
       return;
     }
-    if (usePlayerStore.getState().currentVideo?.id !== current.id) {
+    if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
       void invoke("native_player_close").catch(() => {});
+      giveBackPending(video, "video-changed", live);
       return;
     }
-    // Sought while the native player was opening.
-    const sought = live ? start : pagePlace(video);
-    attachFacade(video, {
-      kind: "video",
-      rootSelector: "#flow-player-root",
-      time: start,
-      ...settings,
-      onFailed: (failure) => void giveUp(failure),
-      onGone: () => void closeNative("position"),
-    });
-    if (Math.abs(sought - start) > 1) video.currentTime = sought;
+    markNativeOpened();
     active = true;
     openedKind = "video";
     openedVideoId = current.id;
@@ -879,6 +958,12 @@ async function takeOver(video: HTMLVideoElement) {
     dbg(`native player took over ${current.id} at ${start.toFixed(1)}s`);
     applyFit();
     followPictureSize();
+  } catch (error) {
+    if (isFacadePending()) {
+      pageOnly.set(current.id, Date.now());
+      giveBackPending(video, "failed", live);
+    }
+    throw error;
   } finally {
     opening = false;
     // Another video that started while this one was being opened was turned away.
@@ -901,8 +986,26 @@ async function takeOverShort(video: HTMLVideoElement, shortId: string) {
   const frame = currentFrame("short", shortId);
   if (!frame) return;
   opening = true;
+  const initialSettings = { ...snapshotSettings(video, rootSelector), autoplay: true };
+  const initialStart = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : 0;
+  attachFacade(
+    video,
+    {
+      kind: "short",
+      rootSelector,
+      time: initialStart,
+      ...initialSettings,
+      onFailed: (failure) => void giveUp(failure),
+      onGone: () => void closeNative("position"),
+    },
+    { pending: true },
+  );
   try {
     const info = await resolveStreamInfo(shortId, { plainLinks: true });
+    if (!shortRootFor(shortId)?.contains(video) || !isFacadePending()) {
+      giveBackPending(video, "video-changed", false);
+      return;
+    }
     let first: Source | null = null;
     if (info.hlsManifestUrl) {
       first = (await sourceFor(info, await planFor(shortId, info))).source;
@@ -911,11 +1014,18 @@ async function takeOverShort(video: HTMLVideoElement, shortId: string) {
       const direct = pickDirectUrl(info);
       if (direct) first = { url: direct, maxSize: 0 };
     }
-    if (!first || !shortRootFor(shortId)?.contains(video) || video.paused) return;
+    if (!shortRootFor(shortId)?.contains(video) || !isFacadePending()) {
+      giveBackPending(video, "video-changed", false);
+      return;
+    }
+    if (!first) {
+      pageOnly.set(shortId, Date.now());
+      giveBackPending(video, "no-source", false);
+      return;
+    }
 
-    const settings = { ...snapshotSettings(video, rootSelector), autoplay: true };
-    const start = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : 0;
-    realPause(video);
+    const openArgs = takePendingOpenSettings();
+    const start = openArgs.start > 0 ? openArgs.start : 0;
     const pickedAudio = nativeAudioChoice(shortId);
     const session = getActiveShortSession();
     const match = session?.id === shortId ? session : null;
@@ -927,6 +1037,10 @@ async function takeOverShort(video: HTMLVideoElement, shortId: string) {
     const canPrev = match?.canGoPrevious ?? false;
 
     await closing;
+    if (!shortRootFor(shortId)?.contains(video) || !isFacadePending()) {
+      giveBackPending(video, "video-changed", false);
+      return;
+    }
     try {
       await invoke("native_player_open", {
         url: first.url,
@@ -934,7 +1048,10 @@ async function takeOverShort(video: HTMLVideoElement, shortId: string) {
         frame: currentFrame("short", shortId) ?? frame,
         backdrop: [0, 0, 0],
         settings: {
-          ...settings,
+          autoplay: openArgs.autoplay,
+          rate: openArgs.rate,
+          volume: openArgs.volume,
+          muted: openArgs.muted,
           maxSize: first.maxSize,
           title,
           artist,
@@ -951,23 +1068,17 @@ async function takeOverShort(video: HTMLVideoElement, shortId: string) {
       pageOnly.set(shortId, Date.now());
       recordPlayerEvent(`native player could not open short ${shortId}: ${String(error)}`);
       void invoke("native_player_close").catch(() => {});
-      void video.play().catch(() => {});
+      giveBackPending(video, "failed", false);
       return;
     }
 
-    if (!shortRootFor(shortId)?.contains(video)) {
+    if (!shortRootFor(shortId)?.contains(video) || !isFacadePending()) {
       void invoke("native_player_close").catch(() => {});
+      giveBackPending(video, "video-changed", false);
       return;
     }
 
-    attachFacade(video, {
-      kind: "short",
-      rootSelector,
-      time: start,
-      ...settings,
-      onFailed: (failure) => void giveUp(failure),
-      onGone: () => void closeNative("position"),
-    });
+    markNativeOpened();
     active = true;
     openedKind = "short";
     openedVideoId = shortId;
@@ -1002,6 +1113,12 @@ async function takeOverShort(video: HTMLVideoElement, shortId: string) {
     recordPlayerEvent(`native player took over short ${shortId} at ${Math.round(start)}s`);
     dbg(`native player took over short ${shortId} at ${start.toFixed(1)}s`);
     applyFit();
+  } catch (error) {
+    if (isFacadePending()) {
+      pageOnly.set(shortId, Date.now());
+      giveBackPending(video, "failed", false);
+    }
+    throw error;
   } finally {
     opening = false;
     const nextShortRoot = shortRootFor();
@@ -1017,7 +1134,11 @@ async function takeOverShort(video: HTMLVideoElement, shortId: string) {
 
 /** Closes the native player if it currently owns the active Short (or the given `shortId`). */
 export async function closeNativeShort(shortId?: string): Promise<void> {
-  if (!active || openedKind !== "short") return;
+  if (!active) {
+    if (isFacadePending() && nativePlayerKind() === "short") detachFacade();
+    return;
+  }
+  if (openedKind !== "short") return;
   if (shortId && openedVideoId !== shortId) return;
   await closeNative("none");
 }
