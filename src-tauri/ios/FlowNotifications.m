@@ -35,13 +35,23 @@ void flow_notifications_start(void (*tapped)(const char *videoId)) {
     UNUserNotificationCenter.currentNotificationCenter.delegate = delegate;
 }
 
-void flow_notifications_ask(void) {
-    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+/// Runs `then` once the permission is settled. iOS drops what is posted while it still asks. In the
+/// background nothing can be asked; under the question itself the app is inactive.
+static void FlowAfterAsking(void (^then)(void)) {
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) {
+        then();
+        return;
+    }
     [UNUserNotificationCenter.currentNotificationCenter
         requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge
                       completionHandler:^(BOOL granted, NSError *error) {
                         if (error) NSLog(@"Flow: no permission for notifications: %@", error.localizedDescription);
+                        then();
                       }];
+}
+
+void flow_notifications_ask(void) {
+    FlowAfterAsking(^{});
 }
 
 void flow_notifications_post(const char *json) {
@@ -63,9 +73,12 @@ void flow_notifications_post(const char *json) {
         if (picture) content.attachments = @[ picture ];
     }
     NSString *identifier = [@"flow.upload." stringByAppendingString:videoId];
-    [UNUserNotificationCenter.currentNotificationCenter
-        addNotificationRequest:[UNNotificationRequest requestWithIdentifier:identifier content:content trigger:nil]
-         withCompletionHandler:^(NSError *error) {
-           if (error) NSLog(@"Flow: a notification was not posted: %@", error.localizedDescription);
-         }];
+    UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:nil];
+    FlowAfterAsking(^{
+      [UNUserNotificationCenter.currentNotificationCenter
+          addNotificationRequest:request
+           withCompletionHandler:^(NSError *error) {
+             if (error) NSLog(@"Flow: a notification was not posted: %@", error.localizedDescription);
+           }];
+    });
 }
