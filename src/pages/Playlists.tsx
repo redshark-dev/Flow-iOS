@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
-import { ListVideo, Loader2, Plus } from "lucide-react";
+import { LayoutGrid, List, ListVideo, Loader2, Plus } from "lucide-react";
 import type { PlaylistSummary, VideoSummary } from "../types/video";
 import { Button } from "../components/ui/Button";
 import { SearchInput } from "../components/ui/SearchInput";
@@ -13,6 +13,7 @@ import { Select } from "../components/ui/Select";
 import { OpenPlaylistFileButton } from "../components/playlist/OpenPlaylistFileButton";
 import { PlaylistFormDialog } from "../components/playlist/PlaylistFormDialog";
 import { useGridStyle } from "../lib/useGridColumns";
+import { loadPlaylistViewMode, savePlaylistViewMode, type PlaylistViewMode } from "../lib/playlistCardLook";
 import { resolveDragMove, sortableRowStyle, useListDragSensors } from "../lib/sortableList";
 import {
   loadPlaylistCustomOrder,
@@ -69,7 +70,13 @@ export const Playlists: React.FC<PlaylistsProps> = ({ onPlay: _onPlay }) => {
   const [filter, setFilter] = useState<PlaylistFilter>("All");
   const [order, setOrder] = useState<PlaylistListOrder>(loadPlaylistListOrder);
   const [customOrder, setCustomOrder] = useState<string[]>(loadPlaylistCustomOrder);
+  const [viewMode, setViewMode] = useState<PlaylistViewMode>(() => loadPlaylistViewMode("video"));
   const dragSensors = useListDragSensors();
+
+  const handleViewChange = (next: PlaylistViewMode) => {
+    setViewMode(next);
+    savePlaylistViewMode("video", next);
+  };
 
   const visiblePlaylists = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -192,6 +199,27 @@ export const Playlists: React.FC<PlaylistsProps> = ({ onPlay: _onPlay }) => {
               sticky={false}
               className="py-0"
             />
+
+            <div className="ms-auto inline-flex shrink-0 items-center rounded-xl bg-surface-container-low p-1" role="group" aria-label={getString("ios_playlist_view_toggle")}>
+              <button
+                type="button"
+                aria-pressed={viewMode === "grid"}
+                aria-label={getString("ios_view_grid")}
+                onClick={() => handleViewChange("grid")}
+                className={`rounded-lg p-1.5 transition-colors ${viewMode === "grid" ? "bg-primary text-on-primary" : "text-chrome-neutral-400 hover:text-chrome-neutral-100"}`}
+              >
+                <LayoutGrid size={16} />
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === "list"}
+                aria-label={getString("ios_view_list")}
+                onClick={() => handleViewChange("list")}
+                className={`rounded-lg p-1.5 transition-colors ${viewMode === "list" ? "bg-primary text-on-primary" : "text-chrome-neutral-400 hover:text-chrome-neutral-100"}`}
+              >
+                <List size={16} />
+              </button>
+            </div>
           </div>
 
           {canDrag && visiblePlaylists.length > 1 ? (
@@ -222,12 +250,13 @@ export const Playlists: React.FC<PlaylistsProps> = ({ onPlay: _onPlay }) => {
           ) : (
             <DndContext sensors={dragSensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext items={visiblePlaylists.map((playlist) => playlist.id)} strategy={rectSortingStrategy}>
-                <div className="flow-grid gap-y-6" style={gridStyle}>
+                <div className={viewMode === "list" ? "flex flex-col gap-3" : "flow-grid gap-y-6"} style={viewMode === "list" ? undefined : gridStyle}>
                   {visiblePlaylists.map((playlist) => {
                     const card = (
                       <PlaylistCard
                         key={playlist.id}
                         playlist={storedPlaylistToCardSummary(playlist)}
+                        layout={viewMode}
                         isInLibrary={playlists.some((localPlaylist) => localPlaylist.id === playlist.id)}
                         onClick={handlePlaylistClick}
                         onSaveToLibrary={handleSaveToLibrary}

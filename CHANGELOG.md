@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Add playlist card color setting (`Artwork` / `Soft` / `Theme`) and independent list/grid view toggles for video and music playlists, completing the Flow for Android feature parity milestone (#48, #52).
 - Add per-song animated artwork picker and manual release search (title, artist, album) in the music player menu (#51).
 - Add `Liquid` animated cover-color pool background, customizable `Lyrics color` (`Artwork` / `Controls` / `Neutral`), and `Colored song title` option to the music player (#50).
 - Log video buffering stalls (timestamp, video position, and duration) in playback diagnostics reports and display estimated data usage per quality inside `VideoDetailsDialog` (#49).

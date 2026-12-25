@@ -5,16 +5,16 @@ Flow for iOS brings Flow Desktop's privacy-first YouTube and YouTube Music exper
 ## Video Playback
 
 - **Native AVPlayer & Codecs:** Hardware-accelerated playback with runtime H.264, VP9 (via on-the-fly WebM→fMP4 HLS remuxing), and AV1 detection, live stream support, multi-track AAC audio language switching, and automatic recovery when YouTube rejects stream URLs (HTTP 403).
-- **Quality & Controls:** Redesign quality sheet with codec labels, grouped resolutions, optional estimated sizes, and ~1–2s in-place resolution switching; touch brightness/volume gestures, seek filmstrip, SponsorBlock, DeArrow, chapters, and transcript sheets.
+- **Quality & Controls:** Redesign quality sheet with codec labels, grouped resolutions, optional estimated sizes (also shown in Video Details), buffering stall diagnostics, and ~1–2s in-place resolution switching; touch brightness/volume gestures, seek filmstrip, SponsorBlock, DeArrow, chapters, and transcript sheets.
 - **Picture-in-Picture, Background & AirPlay:** Automatic PiP on leaving the app (returning inline when reopening the app, while manually triggered PiP stays floating), screen-off background audio, lock-screen Now Playing controls, and native AirPlay route picker.
 - **Audio-Only Videos:** Tap the headphones button (or "Listen without video" on Shorts) to open the full `AudioOnlyCard` with chapters, queue, speed, sleep timer, fine scrubbing, rewind on resume, native background SponsorBlock, and exact-timestamp return to video. CarPlay automatically routes videos and Shorts into Audio-Only mode with full queue, skip, and Now Playing controls.
 - **Premieres:** Displays a compact countdown fitting the 16:9 mobile player instead of an oversized error banner.
 
 ## YouTube Music & Shorts
 
-- **Mobile Music Player:** Apple Music-inspired full-screen sheet with drag-to-dismiss, native Liquid Glass transport/menus, synchronized lyrics (with Apple Music & Braccato styles), song gap, fade on pause, ListenBrainz similar songs, moving music video covers, live radio HLS playback, queue management, and equalizer sheets.
+- **Mobile Music Player:** Apple Music-inspired full-screen sheet with drag-to-dismiss, native Liquid Glass transport/menus, `Liquid` animated cover-color pool backdrop, customizable lyrics color and colored song title, synchronized lyrics (with Apple Music & Braccato styles), song gap, fade on pause, ListenBrainz similar songs, moving music video covers, per-song animated artwork picker & release search, live radio HLS playback, queue management, and equalizer sheets.
 - **Shorts Viewer:** Full-bleed vertical Shorts player backed by native `AVPlayer` with Picture-in-Picture (top-bar & 3-dot menu controls, automatic PiP on leave, native looping), full iOS Lock Screen / Now Playing metadata with Previous/Next controls, automatic and on-demand Audio-Only playback (including CarPlay), single-tap mute/unmute, channel disc, inline Subscribe pill, and bottom-sheet comments and descriptions.
-- **Library & Visual Parity:** Saved comments, merged playlists, custom playlist covers, unfinished videos, Home feed video autoplay, customizable watch buttons, moving docked bars, and horizontal Settings transitions.
+- **Library & Visual Parity:** Saved comments, merged playlists, custom playlist covers, playlist card color (`Artwork` / `Soft` / `Theme`), independent list/grid view for video and music playlists, unfinished videos, Home feed video autoplay, customizable watch buttons, moving docked bars, and horizontal Settings transitions.
 
 ## CarPlay, Home Screen Widgets & Siri (iOS 17+)
 

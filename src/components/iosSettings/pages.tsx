@@ -253,7 +253,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
       },
       {
         title: "ios_section_cards",
-        rows: ["ios_card_feedback", "settings_show_watch_progress", "ios_thumbnail_size", "settings_video_title_lines"],
+        rows: ["ios_card_feedback", "ios_playlist_card_color", "settings_show_watch_progress", "ios_thumbnail_size", "settings_video_title_lines"],
       },
       {
         title: "player_menu_more",
