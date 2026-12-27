@@ -316,26 +316,30 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
             {state.clipEnabled ? (
               <>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <label className="grid gap-1">
+                  <label className="grid min-w-0 gap-1">
                     <SectionLabel>{getString("download_clip_start")}</SectionLabel>
                     <input
                       type="text"
-                      inputMode="numeric"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={state.clipStart}
                       onChange={(event) => state.setClipStart(event.target.value)}
                       placeholder="0:00"
-                      className="h-9 rounded-lg border border-outline-soft bg-surface-container px-2.5 font-mono text-sm text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      className="h-9 w-full min-w-0 rounded-lg border border-outline-soft bg-surface-container px-2.5 font-mono text-sm text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     />
                   </label>
-                  <label className="grid gap-1">
+                  <label className="grid min-w-0 gap-1">
                     <SectionLabel>{getString("download_clip_end")}</SectionLabel>
                     <input
                       type="text"
-                      inputMode="numeric"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={state.clipEnd}
                       onChange={(event) => state.setClipEnd(event.target.value)}
                       placeholder={video.durationSeconds ? formatDuration(video.durationSeconds) : "0:00"}
-                      className="h-9 rounded-lg border border-outline-soft bg-surface-container px-2.5 font-mono text-sm text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      className="h-9 w-full min-w-0 rounded-lg border border-outline-soft bg-surface-container px-2.5 font-mono text-sm text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     />
                   </label>
                 </div>
