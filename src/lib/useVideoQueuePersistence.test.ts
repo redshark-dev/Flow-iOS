@@ -118,7 +118,7 @@ describe("useVideoQueuePersistence", () => {
     player().setQueue(["a", "b", "c"].map(video), 0);
     window.dispatchEvent(new Event("pagehide"));
     expect(saveVideoQueueState).toHaveBeenCalledTimes(1);
-    expect(lastSaved().currentVideoId).toBe("a");
+    expect(lastSaved()).toEqual(["video:a", "a"]);
 
     player().playNext();
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
@@ -128,7 +128,7 @@ describe("useVideoQueuePersistence", () => {
       Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     }
     expect(saveVideoQueueState).toHaveBeenCalledTimes(2);
-    expect(lastSaved().currentVideoId).toBe("b");
+    expect(lastSaved()).toEqual(["video:a", "b"]);
   });
 
   it("saves nothing during Deep Flow", () => {
