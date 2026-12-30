@@ -728,6 +728,13 @@ void flow_list_sheet_apply(UIViewController *root, const char *json) {
             gPendingListRoot = root;
             return;
         }
+        if (FlowNumber(gList.spec, @"session") != session) {
+            gPendingListSpec = spec;
+            gPendingListRoot = root;
+            FlowListSheet *previous = gList;
+            [previous dismissViewControllerAnimated:YES completion:^{ FlowListClosed(previous); }];
+            return;
+        }
         [gList apply:spec];
         return;
     }
