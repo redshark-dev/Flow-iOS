@@ -197,9 +197,10 @@ static void FlowPresentListSheet(UIViewController *root, NSDictionary *spec);
 
 static void FlowListClosed(FlowListSheet *sheet) {
     if (gList != sheet) return;
-    gClosedSession = FlowNumber(sheet.spec, @"session");
+    double closedSession = FlowNumber(sheet.spec, @"session");
+    gClosedSession = closedSession;
     gList = nil;
-    FlowEmit(@{@"type" : @"listDismissed"});
+    FlowEmit(@{@"type" : @"listDismissed", @"session" : @(closedSession)});
     NSDictionary *pendingSpec = gPendingListSpec;
     UIViewController *pendingRoot = gPendingListRoot;
     gPendingListSpec = nil;
