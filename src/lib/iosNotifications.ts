@@ -63,9 +63,14 @@ export async function onNotificationAction(
       // Non-iOS environments do not expose this command.
     }
   };
-  const unlisten = await listenForActions(() => void take());
-  await take();
-  return unlisten;
+  try {
+    const unlisten = await listenForActions(() => void take());
+    await take();
+    return unlisten;
+  } catch {
+    // Non-Tauri environments (unit tests, plain browsers) do not expose Tauri event internals.
+    return () => {};
+  }
 }
 
 /**
