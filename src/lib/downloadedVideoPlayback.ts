@@ -20,9 +20,9 @@ export function normalizeDownloadedVideoPlaybackMode(
 }
 
 export function readDownloadedVideoPlaybackMode(): DownloadedVideoPlaybackMode {
-  const key = (SETTINGS as Record<string, string>).DOWNLOADED_VIDEO_PLAYBACK;
-  if (!key) return "offline";
-  return normalizeDownloadedVideoPlaybackMode(useAppSettingsStore.getState().values[key]);
+  return normalizeDownloadedVideoPlaybackMode(
+    useAppSettingsStore.getState().values[SETTINGS.DOWNLOADED_VIDEO_PLAYBACK],
+  );
 }
 
 /** Order of playback sources to attempt for a video. */

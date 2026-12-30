@@ -1326,8 +1326,7 @@ if (ON_IOS) {
   });
   // Switching between Downloaded (offline) and Stream online takes effect right away on the open downloaded video.
   useAppSettingsStore.subscribe((state, previous) => {
-    const key = (SETTINGS as Record<string, string>).DOWNLOADED_VIDEO_PLAYBACK;
-    if (!key || state.values[key] === previous.values[key]) return;
+    if (state.values[SETTINGS.DOWNLOADED_VIDEO_PLAYBACK] === previous.values[SETTINGS.DOWNLOADED_VIDEO_PLAYBACK]) return;
     if (!active || openedKind !== "video" || !openedVideoId || !findDownloadedRecord(openedVideoId, "video")) return;
     const regularVideo = document.querySelector<HTMLVideoElement>("#flow-player-root video");
     void closeNative("position").then(() => {

@@ -10,8 +10,8 @@ import { isLocalMediaId } from "./localMediaId";
 import { LOCAL_FORMAT_UNSUPPORTED, localPlaybackError } from "./localMedia/playability";
 import { findDownloadedRecord } from "./useDownloads";
 import {
-  normalizeDownloadedVideoPlaybackMode,
   setActiveVideoPlaybackSource,
+  useDownloadedVideoPlaybackMode,
 } from "./downloadedVideoPlayback";
 import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 import { addWatchRecord } from "./api/db";
@@ -240,10 +240,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
   const captionsInStore = usePlayerStore((s) => s.captions);
   const preferredQuality = useAppSettingsStore((s) => s.values[SETTINGS.DEFAULT_QUALITY_WIFI] ?? "1080p");
   const preferredCodec = useAppSettingsStore((s) => s.values[SETTINGS.DEFAULT_VIDEO_CODEC] ?? "H.264");
-  const downloadedPlaybackMode = useAppSettingsStore((s) => {
-    const key = (SETTINGS as Record<string, string>).DOWNLOADED_VIDEO_PLAYBACK;
-    return normalizeDownloadedVideoPlaybackMode(key ? s.values[key] : undefined);
-  });
+  const [downloadedPlaybackMode] = useDownloadedVideoPlaybackMode();
 
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [streamVideoId, setStreamVideoId] = useState<string | null>(null);

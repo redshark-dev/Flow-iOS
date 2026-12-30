@@ -12,8 +12,8 @@ import { queueLaterPages } from "../lib/playlistQueue";
 import { getReturnYouTubeDislike, getDeArrowOverride } from "../lib/api/foss";
 import { useDownloadedVideoRecord, downloadRecordToVideo } from "../lib/useDownloads";
 import {
-  normalizeDownloadedVideoPlaybackMode,
   useActiveVideoPlaybackSource,
+  useDownloadedVideoPlaybackMode,
 } from "../lib/downloadedVideoPlayback";
 import { useWatchVideoDetails } from "../lib/useWatchVideoDetails";
 import { usePlaybackSettled } from "../lib/usePlaybackSettled";
@@ -67,10 +67,7 @@ export function Watch() {
   const [retryNonce, setRetryNonce] = useState(0);
 
   const downloadedRecord = useDownloadedVideoRecord(videoId);
-  const downloadedPlaybackMode = useAppSettingsStore((state) => {
-    const key = (SETTINGS as Record<string, string>).DOWNLOADED_VIDEO_PLAYBACK;
-    return normalizeDownloadedVideoPlaybackMode(key ? state.values[key] : undefined);
-  });
+  const [downloadedPlaybackMode] = useDownloadedVideoPlaybackMode();
   const activePlaybackSource = useActiveVideoPlaybackSource(videoId);
   const offlineRecord =
     downloadedRecord && (downloadedPlaybackMode === "offline" || activePlaybackSource === "offline-fallback")
