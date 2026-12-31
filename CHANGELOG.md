@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Mark the first successfully served HLS audio track as `DEFAULT=YES,AUTOSELECT=YES`, derive stream-inf audio codecs/bitrate from it, and escape fallback language-code names (#192).
+
 ---
 
 ## [0.1.0-beta4-ios.20261230] — 2026-12-30
