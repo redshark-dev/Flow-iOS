@@ -980,6 +980,9 @@ export function ShortVideoSurface({
   const handleContextMenu = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       event.preventDefault();
+      // On mobile Shorts, WKWebView fires `contextmenu` around ~500ms during a touch hold;
+      // keep the hold timer alive instead of opening the desktop right-click menu.
+      if (onLongPressMenu) return;
       restorePlaybackRate();
       const rect = event.currentTarget.getBoundingClientRect();
       const menuWidth = 326;
@@ -989,7 +992,7 @@ export function ShortVideoSurface({
         y: clamp(event.clientY - rect.top, 12, Math.max(12, rect.height - menuHeight - 12)),
       });
     },
-    [restorePlaybackRate],
+    [onLongPressMenu, restorePlaybackRate],
   );
 
   // A Shorts link can't carry a time, so the timed link opens the short as a regular video.
