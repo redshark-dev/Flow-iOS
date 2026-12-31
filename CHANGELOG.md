@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Deduplicate repeated channel IDs within imported backup `subscription_channels` lists (#190).
+
 ---
 
 ## [0.1.0-beta4-ios.20261230] — 2026-12-30
