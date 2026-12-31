@@ -48,7 +48,7 @@ function measureTarget(step: TutorialStepId): TutorialTargetPoint {
   const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 844;
   const isRtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
   const topBarHeight = readCssPx("--ios-topbar-height");
-  const tabBarHeight = readCssPx("--ios-tabbar-height");
+  const tabBarHeight = Math.max(readCssPx("--ios-tabbar-height"), readCssPx("--ios-mini-player-height"));
   const domRect =
     typeof document !== "undefined" && topBarHeight === 0 && tabBarHeight === 0
       ? document.querySelector<HTMLElement>(DOM_SELECTORS[step])?.getBoundingClientRect() ?? null
