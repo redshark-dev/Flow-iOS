@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Prevent a Swift runtime crash in `FlowChannelQuery` when widget snapshots contain duplicate channel IDs, and deduplicate `subscribedChannels` when building snapshots (#191).
+
 ---
 
 ## [0.1.0-beta4-ios.20261230] — 2026-12-30
