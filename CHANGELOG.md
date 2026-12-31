@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Reject MyMemory translation responses with non-200 `responseStatus` or exhausted quota so warning messages are not cached or shown as translations (#194).
 - Prevent `validateClipRange` from returning inverted or zero-length clip ranges at duration boundaries or when video duration is unknown (#185).
 
 ---
