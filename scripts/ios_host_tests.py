@@ -2,8 +2,8 @@
 """Make a checkout with the iOS port applied testable with `cargo test --lib` on Linux.
 
 Run after scripts/ios_apply_port.sh, in a copy or in CI. Modules marked
-`cfg(any(target_os = "ios", test))` compile in tests everywhere. Those that exist on iOS only don't,
-so their commands are taken out of `generate_handler!`.
+`cfg(any(target_os = "ios", test))` compile in tests everywhere, but many of their commands exist on iOS
+only. No test calls a command through Tauri, so all of them are taken out of `generate_handler!`.
 """
 
 from __future__ import annotations
@@ -12,15 +12,12 @@ import re
 import sys
 from pathlib import Path
 
-IOS_ONLY_MOD_RE = re.compile(r'#\[cfg\(target_os = "ios"\)\]\n(?:pub )?mod (\w+);')
+IOS_COMMAND_RE = re.compile(r"^[ \t]*ios_\w+::[\w:]+,\n", re.MULTILINE)
 
 
 def without_ios_commands(source: str) -> tuple[str, int]:
-    """The text of lib.rs without the commands of modules that only iOS compiles, and how many there were."""
-    names = IOS_ONLY_MOD_RE.findall(source)
-    if not names:
-        return source, 0
-    return re.subn(rf"^[ \t]*(?:{'|'.join(names)})::[\w:]+,\n", "", source, flags=re.MULTILINE)
+    """The text of lib.rs without the commands of the ios_* modules, and how many there were."""
+    return IOS_COMMAND_RE.subn("", source)
 
 
 def main() -> int:

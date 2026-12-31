@@ -22,17 +22,19 @@ mod ios_translate;
             ios_player::native_player_open,
             ios_carplay::ios_carplay_init,
             ios_translate::translate_text,
+            commands::theme::theme_file_state,
 """
 
 
 class IosHostTestsTest(unittest.TestCase):
-    def test_leaves_out_only_the_commands_of_ios_only_modules(self) -> None:
+    def test_leaves_out_the_commands_and_nothing_else(self) -> None:
         source, count = ios_host_tests.without_ios_commands(LIB)
-        self.assertEqual(count, 1)
+        self.assertEqual(count, 3)
         self.assertNotIn("native_player_open", source)
+        self.assertNotIn("ios_carplay_init", source)
+        self.assertIn("mod ios_carplay;", source)
         self.assertIn("ios_player::start(app.handle());", source)
-        self.assertIn("ios_carplay::ios_carplay_init,", source)
-        self.assertIn("ios_translate::translate_text,", source)
+        self.assertIn("commands::theme::theme_file_state,", source)
 
     def test_finds_nothing_without_the_port(self) -> None:
         self.assertEqual(ios_host_tests.without_ios_commands("mod pages;\n"), ("mod pages;\n", 0))
