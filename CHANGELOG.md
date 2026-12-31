@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Fix SRT millisecond formatting for short WebVTT fractional timestamps (`.5` -> `,500`) and prevent UTF-8 panics on non-ASCII cue lines (#188).
+
 ---
 
 ## [0.1.0-beta4-ios.20261230] — 2026-12-30
