@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Allow CarPlay and Siri latest-channel-video lookups to resolve by explicit `channel_id` when `channel_query` is empty (#193).
 - Prevent `validateClipRange` from returning inverted or zero-length clip ranges at duration boundaries or when video duration is unknown (#185).
 
 ---
