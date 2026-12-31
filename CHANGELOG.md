@@ -8,6 +8,10 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 ## [Unreleased]
 
 - Reject MKV clip downloads whose start timestamp is past the end of the video track instead of silently saving the final GOP (#189).
+- Fix SRT millisecond formatting for short WebVTT fractional timestamps (`.5` -> `,500`) and prevent UTF-8 panics on non-ASCII cue lines (#188).
+- Add mobile Shorts **Clear screen** mode (long-press center ~1s to open Shorts menu and hide/restore all overlays) and lockable edge **2x speed** (long-press left/right edge for 2x and slide down to lock until unlocked or switching Shorts) (#180).
+- Keep Wi-Fi-only paused downloads held while offline instead of resuming them before Wi-Fi returns, and clamp stored download thread counts to the valid 1–8 range (#207).
+- Harden legacy JSON and FreeTube backup import parsers against null or malformed entries, invalid `timeWatched` timestamps, and query/fragment suffixes on video and channel IDs (#206).
 - Add an opt-in **Shorts tab** toggle (off by default) under **Settings → Appearance → Navigation bar** to optionally show Shorts in the iOS bottom navigation bar (#182).
 - Rebase stale iOS sandbox container paths when restoring/retrying download jobs, cleaning orphaned partial files, resolving custom download folders, and retagging or discovering earlier downloads (#187).
 - Prevent cancelled audio downloads or failed audio clip trims from silently saving the raw untrimmed stream as a completed download (#184).
