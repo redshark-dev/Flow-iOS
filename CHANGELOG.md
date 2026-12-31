@@ -7,6 +7,10 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+---
+
+## [0.1.0-beta4-ios.20261231] — 2026-12-31
+
 - Require at least a 7-character commit prefix in `ios_updates::commit_matches` so empty or short `target_commitish` values cannot suppress update checks (#195).
 - Reject MyMemory translation responses with non-200 `responseStatus` or exhausted quota so warning messages are not cached or shown as translations (#194).
 - Allow CarPlay and Siri latest-channel-video lookups to resolve by explicit `channel_id` when `channel_query` is empty (#193).
@@ -22,11 +26,6 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 - Prevent cancelled audio downloads or failed audio clip trims from silently saving the raw untrimmed stream as a completed download (#184).
 - Prevent a Swift runtime crash in `FlowChannelQuery` when widget snapshots contain duplicate channel IDs, and deduplicate `subscribedChannels` when building snapshots (#191).
 - Prevent `validateClipRange` from returning inverted or zero-length clip ranges at duration boundaries or when video duration is unknown (#185).
-
----
-
-## [0.1.0-beta4-ios.20261230] — 2026-12-30
-
 - Stack `Go to channel` and `Subscribe` below the channel name row in `SearchCreatorCard` on narrow mobile viewports so the channel name is never hidden behind the buttons, and add German `Zum Kanal` translation (#175).
 - Route tapped Short system notifications to the dedicated Shorts player (`/shorts/:id`) instead of `/watch/:id`, and cap vertical video player height on mobile Watch pages so metadata, action buttons, and comments remain reachable (#174).
 - Add **Add to playlist** action and native iOS long-press context menu to in-app notifications so notified videos can be added to Watch Later, any existing playlist, or a new playlist (#164).
