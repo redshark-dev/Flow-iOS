@@ -8,6 +8,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 ## [Unreleased]
 
 - Bring in Flow Desktop up to `a9bb22b2`: play a video or song **incognito** from its menu (also when only its sound plays), choose a frame of the video as its thumbnail under **Settings → Appearance → Cards**, carry on when YouTube refuses a song's link, and show long rows in right-to-left languages completely (#234).
+- Show the last hard-coded English texts in German too: the `Subs` and `Library` tabs, the playlist, album and saved Shorts pages, chapters, subtitles and SponsorBlock dialogs (#227).
 - Translate the rest of the app into German (about 3,500 texts), check in CI that none is missing, and give the onboarding buttons room on narrow screens (#227).
 - Make only one playlist or album when Create is tapped twice, limit their names to 150 characters, and wrap long names without spaces on playlist cards (#226).
 - Fix the crash on start when the interface is opened in a plain browser (`?adaptive=1` preview) and title that page `Flow for iOS` (#225).
