@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { profileStorage } from "./storage/profileStorage";
 
 export type TutorialStepId = "tabs" | "search" | "notifications" | "settings" | "profile";
 
@@ -66,7 +67,7 @@ export const shouldAutoStartTutorial = (i: AutoStartInput): boolean =>
 
 export const hasSeenTutorial = (): boolean => {
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem(SEEN_STORAGE_KEY) === "true";
+    return profileStorage.getItem(SEEN_STORAGE_KEY) === "true";
   } catch {
     return false;
   }
@@ -74,7 +75,7 @@ export const hasSeenTutorial = (): boolean => {
 
 export const markTutorialSeen = (): void => {
   try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(SEEN_STORAGE_KEY, "true");
+    profileStorage.setItem(SEEN_STORAGE_KEY, "true");
   } catch {
     /* ignore */
   }
@@ -82,7 +83,7 @@ export const markTutorialSeen = (): void => {
 
 export const resetTutorialSeen = (): void => {
   try {
-    if (typeof localStorage !== "undefined") localStorage.removeItem(SEEN_STORAGE_KEY);
+    profileStorage.removeItem(SEEN_STORAGE_KEY);
   } catch {
     /* ignore */
   }
