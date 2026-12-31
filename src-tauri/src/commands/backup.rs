@@ -232,12 +232,13 @@ fn merge_channel_list(local: &mut Vec<Value>, incoming: &[Value]) -> CollectionI
         local.iter().filter_map(&channel_id).collect();
 
     for record in incoming {
-        match channel_id(record) {
-            Some(id) if existing.insert(id) => {
-                local.push(record.clone());
-                summary.added += 1;
-            }
-            _ => summary.skipped += 1,
+        if let Some(id) = channel_id(record)
+            && existing.insert(id)
+        {
+            local.push(record.clone());
+            summary.added += 1;
+        } else {
+            summary.skipped += 1;
         }
     }
     summary
