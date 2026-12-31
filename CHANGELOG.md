@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Rebase stale iOS sandbox container paths when restoring/retrying download jobs, cleaning orphaned partial files, resolving custom download folders, and retagging or discovering earlier downloads (#187).
+
 ---
 
 ## [0.1.0-beta4-ios.20261230] — 2026-12-30
