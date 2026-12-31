@@ -9,7 +9,7 @@ import { BufferStallTracker } from "../../lib/bufferDiagnostics";
 import { isNativePlayerActive as isNativePlaybackActive } from "../../lib/nativeVideoFacade";
 import { getString } from "../../lib/i18n/index";
 import { toggledLoop } from "../../lib/videoLoop";
-import { SUBTITLE_FONT_SCALES, usePlayerStore } from "../../store/usePlayerStore";
+import { SUBTITLE_FONT_SCALES, usePlayerStore, videoFillsScreen, videoFillsWindow } from "../../store/usePlayerStore";
 import { useShallow } from "zustand/react/shallow";
 import { useSettingsStore, type SponsorBlockCategory } from "../../store/useSettingsStore";
 import type {
@@ -476,6 +476,8 @@ export const Player: React.FC<PlayerProps> = ({
     expandVideoPlayer,
     isFullscreen,
     setIsFullscreen,
+    fillsWindow,
+    setFillsWindow,
     setIsVideoFullscreenTransitioning,
   } = usePlayerStore(
     useShallow((state) => ({
@@ -500,6 +502,8 @@ export const Player: React.FC<PlayerProps> = ({
       expandVideoPlayer: state.expandVideoPlayer,
       isFullscreen: state.isVideoFullscreen,
       setIsFullscreen: state.setIsVideoFullscreen,
+      fillsWindow: videoFillsWindow(state),
+      setFillsWindow: state.setVideoFillsWindow,
       setIsVideoFullscreenTransitioning: state.setIsVideoFullscreenTransitioning,
     })),
   );
@@ -1695,7 +1699,8 @@ export const Player: React.FC<PlayerProps> = ({
     let unlisten: (() => void) | null = null;
     watchNativeFullscreen(
       controller,
-      () => usePlayerStore.getState().isVideoFullscreen,
+      // A video that only fills the window stays while the window is resized or tiled (#1143).
+      () => videoFillsScreen(usePlayerStore.getState()),
       () => usePlayerStore.getState().setIsVideoFullscreen(false),
     )
       .then((dispose) => {
@@ -1713,19 +1718,31 @@ export const Player: React.FC<PlayerProps> = ({
     };
   }, []);
 
-  const toggleFullscreen = useCallback(() => {
-    const active = !isFullscreen;
+  /** Moves the window in or out of the screen's fullscreen, then lets `apply` change the layout. */
+  const changeNativeFullscreen = useCallback((active: boolean, apply: () => void) => {
     // The layout follows the native window rather than leading it: flipping the
     // CSS first showed the video stretched across the pre-transition viewport,
     // and on Windows the unmaximize step of the transition flashed a restored
     // window through it. The cover hides the resize either way.
     setIsVideoFullscreenTransitioning(true);
     void syncNativeFullscreen(active).then((applied) => {
-      if (applied) setIsFullscreen(active);
+      if (applied) apply();
     }).finally(() => {
       setTimeout(() => setIsVideoFullscreenTransitioning(false), FULLSCREEN_SETTLE_MS);
     });
-  }, [isFullscreen, setIsFullscreen, setIsVideoFullscreenTransitioning, syncNativeFullscreen]);
+  }, [setIsVideoFullscreenTransitioning, syncNativeFullscreen]);
+
+  const toggleFullscreen = useCallback(() => {
+    const active = !isFullscreen || fillsWindow;
+    changeNativeFullscreen(active, () => setIsFullscreen(active));
+  }, [changeNativeFullscreen, fillsWindow, isFullscreen, setIsFullscreen]);
+
+  const toggleFillWindow = useCallback(() => {
+    // The pop-out's video already fills its window.
+    if (isPopOut) return;
+    if (isFullscreen && !fillsWindow) changeNativeFullscreen(false, () => setFillsWindow(true));
+    else setFillsWindow(!fillsWindow);
+  }, [changeNativeFullscreen, fillsWindow, isFullscreen, isPopOut, setFillsWindow]);
 
   const togglePictureInPicture = useCallback(() => {
     if (videoPlayerMode === "pip") {
@@ -1735,7 +1752,7 @@ export const Player: React.FC<PlayerProps> = ({
     }
     if (isFullscreen) {
       setIsFullscreen(false);
-      void syncNativeFullscreen(false);
+      if (!fillsWindow) void syncNativeFullscreen(false);
     }
     if (popoutPipEnabled) {
       // Falls back to the in-app mini player if the OS window cannot be opened,
@@ -1749,6 +1766,7 @@ export const Player: React.FC<PlayerProps> = ({
   }, [
     enterVideoPip,
     expandVideoPlayer,
+    fillsWindow,
     isFullscreen,
     popoutPipEnabled,
     setIsFullscreen,
@@ -2643,7 +2661,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   useEffect(() => () => {
     const controller = windowFullscreenControllerRef.current;
-    const ownsFullscreen = usePlayerStore.getState().isVideoFullscreen || controller?.isTransitioning();
+    const ownsFullscreen = videoFillsScreen(usePlayerStore.getState()) || controller?.isTransitioning();
     setIsFullscreen(false);
     if (ownsFullscreen) void syncNativeFullscreen(false);
   }, [setIsFullscreen, syncNativeFullscreen]);
@@ -2718,7 +2736,8 @@ export const Player: React.FC<PlayerProps> = ({
         case "exit-fullscreen":
           if (isFullscreen && !event.defaultPrevented) {
             event.preventDefault();
-            toggleFullscreen();
+            if (fillsWindow) toggleFillWindow();
+            else toggleFullscreen();
           }
           break;
         case "toggle-fullscreen":
@@ -2726,6 +2745,9 @@ export const Player: React.FC<PlayerProps> = ({
           break;
         case "toggle-theater":
           if (!isFullscreen) setIsTheaterMode(!isTheaterMode);
+          break;
+        case "toggle-fill-window":
+          toggleFillWindow();
           break;
         case "toggle-pip":
           togglePictureInPicture();
@@ -2858,6 +2880,8 @@ export const Player: React.FC<PlayerProps> = ({
     stepPlaybackRate,
     toggleCaptions,
     toggleFullscreen,
+    fillsWindow,
+    toggleFillWindow,
     togglePictureInPicture,
     togglePlay,
     volume,
@@ -3406,6 +3430,8 @@ export const Player: React.FC<PlayerProps> = ({
         setMuted={setMuted}
         isFullscreen={isFullscreen}
         toggleFullscreen={toggleFullscreen}
+        fillsWindow={fillsWindow}
+        toggleFillWindow={toggleFillWindow}
         isPip={isPip}
         togglePictureInPicture={togglePictureInPicture}
         showPipButton={manualPipButtonEnabled}
