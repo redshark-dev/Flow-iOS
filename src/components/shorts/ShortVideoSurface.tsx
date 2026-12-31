@@ -883,34 +883,16 @@ export function ShortVideoSurface({
     return () => surface.removeEventListener("touchmove", onTouchMove);
   }, [handlePointerMoveCoords, onLongPressMenu]);
 
-  const handlePointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (!active || event.button !== 0) return;
+  const beginMobileHold = useCallback(
+    (clientX: number, clientY: number, rect: DOMRect) => {
+      if (!active || !onLongPressMenu) return;
       setContextMenu(null);
       if (longPressTimerRef.current) {
         clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = null;
       }
-      if (!onLongPressMenu) {
-        event.currentTarget.setPointerCapture(event.pointerId);
-        if (longPressPlaybackRate === null) return;
-        longPressTimerRef.current = setTimeout(() => {
-          previousRateRef.current = playbackRate;
-          longPressActiveRef.current = true;
-          setIsBoosting(true);
-          setPlaybackRate(longPressPlaybackRate);
-        }, LONG_PRESS_MS);
-        return;
-      }
-
-      const rect = event.currentTarget.getBoundingClientRect();
-      const zone = classifyShortHoldZone(event.clientX - rect.left, rect.width);
-      pointerStartRef.current = { x: event.clientX, y: event.clientY, zone };
-      if (event.pointerType !== "touch") {
-        try {
-          event.currentTarget.setPointerCapture(event.pointerId);
-        } catch {}
-      }
+      const zone = classifyShortHoldZone(clientX - rect.left, rect.width);
+      pointerStartRef.current = { x: clientX, y: clientY, zone };
 
       if (zone === "center") {
         longPressTimerRef.current = setTimeout(() => {
@@ -940,9 +922,51 @@ export function ShortVideoSurface({
     [active, longPressPlaybackRate, onLongPressMenu, playbackRate, setPlaybackRate],
   );
 
+  const handleTouchStart = useCallback(
+    (event: React.TouchEvent<HTMLDivElement>) => {
+      if (!onLongPressMenu) return;
+      if (event.touches.length !== 1) {
+        restorePlaybackRate();
+        return;
+      }
+      const touch = event.touches[0]!;
+      beginMobileHold(touch.clientX, touch.clientY, event.currentTarget.getBoundingClientRect());
+    },
+    [beginMobileHold, onLongPressMenu, restorePlaybackRate],
+  );
+
+  const handlePointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!active || event.button !== 0) return;
+      if (onLongPressMenu) {
+        // Touch holds use touchstart/touchend so WKWebView's ~500ms pointercancel cannot abort them.
+        if (event.pointerType === "touch") return;
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {}
+        beginMobileHold(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+        return;
+      }
+      setContextMenu(null);
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (longPressPlaybackRate === null) return;
+      longPressTimerRef.current = setTimeout(() => {
+        previousRateRef.current = playbackRate;
+        longPressActiveRef.current = true;
+        setIsBoosting(true);
+        setPlaybackRate(longPressPlaybackRate);
+      }, LONG_PRESS_MS);
+    },
+    [active, beginMobileHold, longPressPlaybackRate, onLongPressMenu, playbackRate, setPlaybackRate],
+  );
+
   const handlePointerMove = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
-      if (!onLongPressMenu) return;
+      if (!onLongPressMenu || event.pointerType === "touch") return;
       handlePointerMoveCoords(event.clientX, event.clientY);
     },
     [handlePointerMoveCoords, onLongPressMenu],
@@ -1102,10 +1126,23 @@ export function ShortVideoSurface({
       <div
         ref={surfaceRef}
         className="absolute inset-0 z-10 cursor-default select-none [-webkit-touch-callout:none]"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={() => {
+          if (onLongPressMenu) restorePlaybackRate();
+        }}
+        onTouchCancel={() => {
+          if (onLongPressMenu) restorePlaybackRate();
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
-        onPointerUp={restorePlaybackRate}
-        onPointerCancel={restorePlaybackRate}
+        onPointerUp={(event) => {
+          if (onLongPressMenu && event.pointerType === "touch") return;
+          restorePlaybackRate();
+        }}
+        onPointerCancel={(event) => {
+          if (onLongPressMenu && event.pointerType === "touch") return;
+          restorePlaybackRate();
+        }}
         onPointerLeave={(event) => {
           if (event.pointerType !== "touch") restorePlaybackRate();
         }}
