@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Reject MKV clip downloads whose start timestamp is past the end of the video track instead of silently saving the final GOP (#189).
+
 ---
 
 ## [0.1.0-beta4-ios.20261230] — 2026-12-30
