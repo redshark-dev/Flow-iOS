@@ -41,10 +41,14 @@ const SAMPLE_TRACK: SongItem = {
   id: "song1234567",
   videoId: "vidSong1234",
   title: "Night Drive",
-  artists: [{ name: "Synth Artist", browseId: "UC1" }, { name: "", browseId: "UC2" }],
-  album: { name: "Neon Nights", browseId: "MPREb_1" },
+  artists: [{ name: "Synth Artist", id: "UC1" }, { name: "", id: "UC2" }],
+  album: { name: "Neon Nights", id: "MPREb_1" },
   duration: 215,
+  musicVideoType: null,
   thumbnail: "https://lh3.googleusercontent.com/thumb",
+  explicit: false,
+  playlistId: null,
+  params: null,
 };
 
 describe("downloadActions", () => {
@@ -73,13 +77,20 @@ describe("downloadActions", () => {
   it("clamps corrupt, empty, negative, fractional, and oversized download thread settings into 1..8", () => {
     const selection = videoSelectionFor({
       formatId: "137",
+      resolution: "1080p",
+      width: 1920,
       height: 1080,
       fps: 30,
       videoCodec: "avc1",
+      audioCodec: "mp4a",
+      videoMimeType: "video/mp4",
+      audioMimeType: "audio/mp4",
+      videoBitrate: 2000,
+      audioBitrate: 128,
+      videoSizeBytes: null,
+      audioSizeBytes: null,
+      estimatedSizeBytes: null,
       container: "mp4",
-      bitrate: 2000,
-      filesize: null,
-      label: "1080p",
     });
 
     const cases: Array<[string | undefined, number]> = [
@@ -106,7 +117,7 @@ describe("downloadActions", () => {
   });
 
   it("builds videoDownloadRequest with overrides, parallel toggle, and clip range", () => {
-    const selection = { formatId: "22", height: 720, fps: 30, videoCodec: "avc1", container: "mp4" };
+    const selection = { formatId: "22", height: 720, fps: 30, videoCodec: "avc1", container: "mp4" as const };
     const req = videoDownloadRequest(
       SAMPLE_VIDEO,
       {
