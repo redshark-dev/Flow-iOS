@@ -28,6 +28,7 @@ const makeNote = (id: number, overrides: Partial<NotificationRecord> = {}): Noti
   title: `Video ${id}`,
   thumbnailUrl: null,
   publishedText: "1h ago",
+  kind: "video",
   isRead: false,
   createdAt: id * 1000,
   ...overrides,

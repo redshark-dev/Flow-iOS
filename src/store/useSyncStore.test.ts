@@ -43,9 +43,9 @@ describe("useSyncStore", () => {
     expect(syncApi.onSyncStatus).not.toHaveBeenCalled();
 
     useSyncStore.setState({ initialized: false });
-    let statusCb: ((s: SyncStatus) => void) | null = null;
+    const statusHolder: { cb?: (s: SyncStatus) => void } = {};
     syncApi.onSyncStatus.mockImplementationOnce(async (cb: (s: SyncStatus) => void) => {
-      statusCb = cb;
+      statusHolder.cb = cb;
       return () => {};
     });
     syncApi.getSyncDeviceInfo.mockResolvedValueOnce({ deviceId: "d1", deviceName: "iPhone" });
@@ -57,13 +57,13 @@ describe("useSyncStore", () => {
     expect(useSyncStore.getState().device).toEqual({ deviceId: "d1", deviceName: "iPhone" });
 
     useSyncStore.setState({ hostInfo: { qrPayload: "flow://qr", expiresAt: 999 } as never });
-    statusCb?.({ phase: "awaitingConsent" } as SyncStatus);
+    statusHolder.cb?.({ phase: "awaitingConsent" } as SyncStatus);
     expect(useSyncStore.getState().hostInfo).not.toBeNull();
 
-    statusCb?.({ phase: "transferring" } as SyncStatus);
+    statusHolder.cb?.({ phase: "transferring" } as SyncStatus);
     expect(useSyncStore.getState().hostInfo).toBeNull();
 
-    statusCb?.({ phase: "error", errorKind: "network", message: "timed out" } as SyncStatus);
+    statusHolder.cb?.({ phase: "error", errorKind: "network", message: "timed out" } as SyncStatus);
     expect(useSyncStore.getState().error).toBe("network:timed out");
   });
 
