@@ -8,6 +8,7 @@ use tauri::webview::PlatformWebview;
 use tokio::sync::oneshot::Sender;
 
 /// Twice the card's width, for screens with two pixels to a point.
+#[cfg_attr(mobile, allow(dead_code))]
 const WIDTH: u32 = 512;
 /// A hidden window may never draw one.
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -23,6 +24,7 @@ pub struct Area {
 
 impl Area {
     /// The area in a window `width` by `height`, kept inside it, as x, y, width and height.
+    #[cfg_attr(mobile, allow(dead_code))]
     fn within(self, width: f64, height: f64) -> Option<(f64, f64, f64, f64)> {
         let left = self.left.clamp(0.0, 1.0);
         let top = self.top.clamp(0.0, 1.0);
@@ -46,6 +48,19 @@ pub async fn take<R: tauri::Runtime>(
         .await
         .ok()?
 }
+
+/// Phones have no tab bar to show a picture in, so none is drawn: dropping `done` answers `None`.
+#[cfg(mobile)]
+type Picture = Vec<u8>;
+
+#[cfg(mobile)]
+#[allow(clippy::unnecessary_wraps)]
+fn finish(jpeg: Picture, _area: Area) -> Option<Vec<u8>> {
+    Some(jpeg)
+}
+
+#[cfg(mobile)]
+fn capture(_webview: &PlatformWebview, _area: Area, _done: Sender<Picture>) {}
 
 #[cfg(target_os = "macos")]
 type Picture = Vec<u8>;
