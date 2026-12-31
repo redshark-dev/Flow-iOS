@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Require at least a 7-character commit prefix in `ios_updates::commit_matches` so empty or short `target_commitish` values cannot suppress update checks (#195).
 - Prevent `validateClipRange` from returning inverted or zero-length clip ranges at duration boundaries or when video duration is unknown (#185).
 
 ---
