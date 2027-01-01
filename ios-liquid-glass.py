@@ -1564,18 +1564,114 @@ replace_optional(
 # 7i. YouTube-iOS-style Channel header & sticky tabs:
 #     - `<main>` starts flush below `--ios-topbar-height` (via `PageWrapper.tsx` above), so the
 #       top band stays solid `bg-background` and scrolling videos never peek above the tab strip.
-#     - On mobile, `ChannelTabs` gives full horizontal width to the scrollable tabs (`Home`,
-#       `Videos`, `Shorts`, `Live`, `Playlists`) and collapses channel search into a compact
-#       icon button that expands inline when tapped.
-#     - `ChannelHero` uses compact phone proportions for banner, avatar, and title.
+#     - On mobile, the channel search button moves up into `ChannelHero`'s action button row
+#       (beside Subscribe, Note, and Share) and toggles an inline search bar in `ChannelTabs`.
+#     - Mobile `ChannelTabs` gives full horizontal width to the tabs with hidden scrollbars
+#       (`[scrollbar-width:none] [&::-webkit-scrollbar]:hidden`), a flush bottom active indicator,
+#       dynamic edge fades when scrollable, and smooth scroll-into-view on selection.
+#     - `ChannelHero` uses compact phone proportions for banner, avatar, title, spacing, and
+#       clean 2-line description clamping.
+replace_optional(
+    "src/pages/Channel.tsx",
+    "  const [aboutOpen, setAboutOpen] = useState(() => aboutInState(location.state));\n",
+    "  const [aboutOpen, setAboutOpen] = useState(() => aboutInState(location.state));\n"
+    "  const [channelSearchOpen, setChannelSearchOpen] = useState(() => Boolean(channelViewInState(location.state).search));\n",
+    "track mobile channel search open state in Channel page",
+)
+replace_optional(
+    "src/pages/Channel.tsx",
+    "    setActiveSearch(kept.search);\n"
+    "    setAboutOpen(aboutInState(locationRef.current.state));\n",
+    "    setActiveSearch(kept.search);\n"
+    "    setChannelSearchOpen(Boolean(kept.search));\n"
+    "    setAboutOpen(aboutInState(locationRef.current.state));\n",
+    "reset mobile channel search open state on channel change",
+)
+replace_optional(
+    "src/pages/Channel.tsx",
+    "  const openTab = useCallback((tab: ChannelTab) => {\n"
+    '    setSearchQuery("");\n'
+    '    setActiveSearch("");\n',
+    "  const openTab = useCallback((tab: ChannelTab) => {\n"
+    '    setSearchQuery("");\n'
+    '    setActiveSearch("");\n'
+    "    setChannelSearchOpen(false);\n",
+    "close mobile channel search when switching tabs",
+)
+replace_optional(
+    "src/pages/Channel.tsx",
+    "  const clearSearch = () => {\n"
+    '    setSearchQuery("");\n'
+    '    setActiveSearch("");\n'
+    "  };\n",
+    "  const clearSearch = () => {\n"
+    '    setSearchQuery("");\n'
+    '    setActiveSearch("");\n'
+    "    setChannelSearchOpen(false);\n"
+    "  };\n",
+    "close mobile channel search on clear",
+)
+replace_optional(
+    "src/pages/Channel.tsx",
+    "      <ChannelHero channelInfo={details} onOpenAbout={details.aboutToken ? () => setAboutOpen(true) : undefined} />\n"
+    "      <AiChannelNotice channel={details} />\n"
+    "\n"
+    "      <ChannelTabs\n"
+    "        tabs={tabs}\n"
+    "        activeKind={activeSearch ? null : view.kind}\n"
+    "        onTabChange={openTab}\n"
+    "        searchQuery={searchQuery}\n"
+    "        onSearchQueryChange={setSearchQuery}\n"
+    "        onSearchSubmit={submitSearch}\n"
+    "        onSearchClear={clearSearch}\n"
+    "      />\n",
+    "      <ChannelHero\n"
+    "        channelInfo={details}\n"
+    "        onOpenAbout={details.aboutToken ? () => setAboutOpen(true) : undefined}\n"
+    "        searchOpen={channelSearchOpen || Boolean(activeSearch)}\n"
+    "        onToggleSearch={() => {\n"
+    "          if (channelSearchOpen || activeSearch) {\n"
+    "            clearSearch();\n"
+    "          } else {\n"
+    "            setChannelSearchOpen(true);\n"
+    "          }\n"
+    "        }}\n"
+    "      />\n"
+    "      <AiChannelNotice channel={details} />\n"
+    "\n"
+    "      <ChannelTabs\n"
+    "        tabs={tabs}\n"
+    "        activeKind={activeSearch ? null : view.kind}\n"
+    "        onTabChange={openTab}\n"
+    "        searchQuery={searchQuery}\n"
+    "        onSearchQueryChange={setSearchQuery}\n"
+    "        onSearchSubmit={submitSearch}\n"
+    "        onSearchClear={clearSearch}\n"
+    "        searchOpen={channelSearchOpen}\n"
+    "        onSearchOpenChange={setChannelSearchOpen}\n"
+    "      />\n",
+    "wire hero channel search toggle to ChannelTabs",
+)
 replace_optional(
     "src/components/channel/ChannelTabs.tsx",
     'import React from "react";\n'
     'import { X } from "lucide-react";\n',
-    'import React, { useState } from "react";\n'
-    'import { Search, X } from "lucide-react";\n'
+    'import React, { useCallback, useEffect, useRef, useState } from "react";\n'
+    'import { X } from "lucide-react";\n'
     'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
-    "import mobile search toggle in ChannelTabs",
+    "import mobile search & scroll helpers in ChannelTabs",
+)
+replace_optional(
+    "src/components/channel/ChannelTabs.tsx",
+    "  onSearchSubmit: () => void;\n"
+    "  onSearchClear: () => void;\n"
+    "}\n",
+    "  onSearchSubmit: () => void;\n"
+    "  onSearchClear: () => void;\n"
+    "  searchOpen?: boolean;\n"
+    "  onSearchOpenChange?: (open: boolean) => void;\n"
+    "}\n",
+    "add controlled mobile searchOpen props to ChannelTabsProps",
 )
 replace_optional(
     "src/components/channel/ChannelTabs.tsx",
@@ -1637,68 +1733,114 @@ replace_optional(
     "  onSearchQueryChange,\n"
     "  onSearchSubmit,\n"
     "  onSearchClear,\n"
+    "  searchOpen,\n"
+    "  onSearchOpenChange,\n"
     "}) => {\n"
-    "  const [mobileSearchOpen, setMobileSearchOpen] = useState(Boolean(searchQuery));\n"
+    "  const scrollerRef = useRef<HTMLDivElement>(null);\n"
+    "  const [edgeFade, setEdgeFade] = useState<{ start: boolean; end: boolean }>({ start: false, end: false });\n"
+    "\n"
+    "  const updateEdgeFade = useCallback(() => {\n"
+    "    const el = scrollerRef.current;\n"
+    "    if (!el) return;\n"
+    "    const maxScroll = el.scrollWidth - el.clientWidth;\n"
+    "    if (maxScroll <= 2) {\n"
+    "      setEdgeFade((prev) => (prev.start || prev.end ? { start: false, end: false } : prev));\n"
+    "      return;\n"
+    "    }\n"
+    "    const pos = Math.abs(el.scrollLeft);\n"
+    "    const start = pos > 6;\n"
+    "    const end = pos < maxScroll - 6;\n"
+    "    setEdgeFade((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));\n"
+    "  }, []);\n"
+    "\n"
+    "  useEffect(() => {\n"
+    "    if (!IS_ADAPTIVE_LAYOUT) return;\n"
+    "    updateEdgeFade();\n"
+    "    const el = scrollerRef.current;\n"
+    '    if (!el || typeof ResizeObserver === "undefined") return;\n'
+    "    const observer = new ResizeObserver(updateEdgeFade);\n"
+    "    observer.observe(el);\n"
+    "    return () => observer.disconnect();\n"
+    "  }, [tabs, updateEdgeFade]);\n"
+    "\n"
+    "  useEffect(() => {\n"
+    "    if (!IS_ADAPTIVE_LAYOUT || !activeKind) return;\n"
+    "    const el = scrollerRef.current;\n"
+    '    const activeBtn = el?.querySelector<HTMLButtonElement>(`[data-channel-tab="${activeKind}"]`);\n'
+    '    activeBtn?.scrollIntoView?.({ behavior: "smooth", inline: "center", block: "nearest" });\n'
+    "  }, [activeKind]);\n"
     "\n"
     "  if (IS_ADAPTIVE_LAYOUT) {\n"
-    "    const showSearchBar = mobileSearchOpen || Boolean(searchQuery);\n"
+    "    const showSearchBar = Boolean(searchOpen) || Boolean(searchQuery);\n"
+    "    const maskImage =\n"
+    "      edgeFade.start && edgeFade.end\n"
+    '        ? "linear-gradient(to right, transparent 0, black 20px, black calc(100% - 20px), transparent 100%)"\n'
+    "        : edgeFade.start\n"
+    '          ? "linear-gradient(to right, transparent 0, black 20px, black 100%)"\n'
+    "          : edgeFade.end\n"
+    '            ? "linear-gradient(to right, black 0, black calc(100% - 20px), transparent 100%)"\n'
+    "            : undefined;\n"
     "    return (\n"
-    '      <div className="sticky top-0 z-40 w-full border-b border-outline-soft bg-background">\n'
-    '        <div className="mx-auto px-3 sm:px-6">\n'
-    "          {showSearchBar ? (\n"
-    '            <div className="flex h-12 items-center gap-2">\n'
-    "              <SearchInput\n"
-    "                autoFocus\n"
-    "                value={searchQuery}\n"
-    "                onChange={(e) => onSearchQueryChange(e.target.value)}\n"
-    "                onKeyDown={(e) => {\n"
-    '                  if (e.key === "Enter") onSearchSubmit();\n'
-    '                  if (e.key === "Escape") {\n'
-    "                    onSearchClear();\n"
-    "                    setMobileSearchOpen(false);\n"
-    "                  }\n"
-    "                }}\n"
-    '                placeholder={getString("channel_search_placeholder")}\n'
-    '                containerClassName="min-w-0 flex-1"\n'
-    '                className="h-9 rounded-full"\n'
-    "              />\n"
-    "              <button\n"
-    '                type="button"\n'
-    '                aria-label={getString("channel_search_clear")}\n'
-    "                onClick={() => {\n"
+    '      <div className="sticky top-0 z-40 w-full border-b border-outline-soft/80 bg-background/95 backdrop-blur-md">\n'
+    "        {showSearchBar && (\n"
+    '          <div className="flex items-center gap-2 border-b border-outline-soft/60 px-4 py-2">\n'
+    "            <SearchInput\n"
+    "              autoFocus\n"
+    "              value={searchQuery}\n"
+    "              onChange={(e) => onSearchQueryChange(e.target.value)}\n"
+    "              onKeyDown={(e) => {\n"
+    '                if (e.key === "Enter") onSearchSubmit();\n'
+    '                if (e.key === "Escape") {\n'
     "                  onSearchClear();\n"
-    "                  setMobileSearchOpen(false);\n"
-    "                }}\n"
-    '                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-300 active:bg-surface-container-high"\n'
-    "              >\n"
-    "                <X size={18} />\n"
-    "              </button>\n"
-    "            </div>\n"
-    "          ) : (\n"
-    '            <div className="flex h-12 items-center gap-1">\n'
-    '              <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">\n'
-    "                <UnderlineTabs\n"
-    "                  fill\n"
-    '                  className="min-w-0"\n'
-    '                  label={getString("channel_tabs_label")}\n'
-    '                  groups={[{ key: "tabs", tabs: tabs.map((tab) => ({ key: tab.kind, label: tabLabel(tab) })) }]}\n'
-    "                  active={activeKind}\n"
-    "                  onChange={(kind) => {\n"
-    "                    const tab = tabs.find((candidate) => candidate.kind === kind);\n"
-    "                    if (tab) onTabChange(tab);\n"
-    "                  }}\n"
-    "                />\n"
-    "              </div>\n"
+    "                  onSearchOpenChange?.(false);\n"
+    "                }\n"
+    "              }}\n"
+    '              placeholder={getString("channel_search_placeholder")}\n'
+    '              containerClassName="min-w-0 flex-1"\n'
+    '              className="h-9 rounded-full"\n'
+    "            />\n"
+    "            <button\n"
+    '              type="button"\n'
+    '              aria-label={getString("channel_search_clear")}\n'
+    "              onClick={() => {\n"
+    "                onSearchClear();\n"
+    "                onSearchOpenChange?.(false);\n"
+    "              }}\n"
+    '              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-container-high/80 text-chrome-neutral-300 active:bg-surface-container-highest"\n'
+    "            >\n"
+    "              <X size={16} />\n"
+    "            </button>\n"
+    "          </div>\n"
+    "        )}\n"
+    "        <div\n"
+    "          ref={scrollerRef}\n"
+    '          role="tablist"\n'
+    '          aria-label={getString("channel_tabs_label")}\n'
+    "          onScroll={updateEdgeFade}\n"
+    "          style={maskImage ? { WebkitMaskImage: maskImage, maskImage } : undefined}\n"
+    '          className="hide-scrollbar flex h-11 items-center gap-1 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"\n'
+    "        >\n"
+    "          {tabs.map((tab) => {\n"
+    "            const selected = tab.kind === activeKind;\n"
+    "            return (\n"
     "              <button\n"
+    "                key={tab.kind}\n"
     '                type="button"\n'
-    '                aria-label={getString("channel_search_placeholder")}\n'
-    "                onClick={() => setMobileSearchOpen(true)}\n"
-    '                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-300 active:bg-surface-container-high"\n'
+    '                role="tab"\n'
+    "                data-channel-tab={tab.kind}\n"
+    "                aria-selected={selected}\n"
+    "                onClick={() => onTabChange(tab)}\n"
+    "                className={`relative flex h-full shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors active:bg-surface-container-high/60 ${\n"
+    '                  selected ? "text-chrome-neutral-100" : "text-chrome-neutral-400"\n'
+    "                }`}\n"
     "              >\n"
-    "                <Search size={18} />\n"
+    "                {tabLabel(tab)}\n"
+    "                {selected && (\n"
+    '                  <span className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-full bg-primary" />\n'
+    "                )}\n"
     "              </button>\n"
-    "            </div>\n"
-    "          )}\n"
+    "            );\n"
+    "          })}\n"
     "        </div>\n"
     "      </div>\n"
     "    );\n"
@@ -1747,7 +1889,33 @@ replace_optional(
     "    </div>\n"
     "  );\n"
     "};\n",
-    "YouTube-style full-width ChannelTabs with collapsible mobile search",
+    "YouTube-style full-width ChannelTabs without scrollbar and hero-triggered mobile search",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    'import { Check, Share2 } from "lucide-react";\n',
+    'import { Check, Search, Share2 } from "lucide-react";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
+    "import Search icon and adaptive flag in ChannelHero",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    "  /** Opens the About panel; without it the description expands in place. */\n"
+    "  onOpenAbout?: () => void;\n"
+    "}\n",
+    "  /** Opens the About panel; without it the description expands in place. */\n"
+    "  onOpenAbout?: () => void;\n"
+    "  /** Toggles the mobile channel search bar in ChannelTabs. */\n"
+    "  onToggleSearch?: () => void;\n"
+    "  searchOpen?: boolean;\n"
+    "}\n",
+    "add mobile channel search props to ChannelHeroProps",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    "export const ChannelHero: React.FC<ChannelHeroProps> = ({ channelInfo, onOpenAbout }) => {\n",
+    "export const ChannelHero: React.FC<ChannelHeroProps> = ({ channelInfo, onOpenAbout, onToggleSearch, searchOpen }) => {\n",
+    "accept mobile channel search props in ChannelHero",
 )
 replace_optional(
     "src/components/channel/ChannelHero.tsx",
@@ -1757,15 +1925,72 @@ replace_optional(
 )
 replace_optional(
     "src/components/channel/ChannelHero.tsx",
+    '        <div className="relative z-10 flex flex-col justify-between gap-6 pb-6 md:flex-row md:items-end">\n'
+    '          <div className="flex flex-col items-center gap-6 md:flex-row md:items-end">\n'
     '            <div className="-mt-16 h-32 w-32 shrink-0 overflow-hidden rounded-full border-4 border-background bg-surface-container-high">\n',
+    '        <div className="relative z-10 flex flex-col justify-between gap-3 pb-4 md:flex-row md:items-end md:gap-6 md:pb-6">\n'
+    '          <div className="flex flex-col items-center gap-3 md:flex-row md:items-end md:gap-6">\n'
     '            <div className="-mt-10 h-20 w-20 shrink-0 overflow-hidden rounded-full border-4 border-background bg-surface-container-high sm:-mt-16 sm:h-32 sm:w-32">\n',
-    "ChannelHero compact mobile avatar",
+    "ChannelHero compact mobile avatar and spacing",
 )
 replace_optional(
     "src/components/channel/ChannelHero.tsx",
+    '            <div className="mt-4 select-text space-y-1 pb-2 text-center md:mt-0 md:text-start">\n'
     '              <h1 dir="auto" className="flex items-center justify-center gap-2 text-4xl font-bold tracking-tight text-chrome-neutral-100 md:justify-start">\n',
+    '            <div className="mt-1 select-text space-y-1 pb-0 text-center md:mt-0 md:pb-2 md:text-start">\n'
     '              <h1 dir="auto" className="flex items-center justify-center gap-2 text-2xl font-bold tracking-tight text-chrome-neutral-100 sm:text-4xl md:justify-start">\n',
-    "ChannelHero responsive mobile title",
+    "ChannelHero responsive mobile title and compact meta spacing",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    '          <div className="mt-4 flex w-full shrink-0 flex-wrap items-center justify-center gap-3 pb-2 md:mt-0 md:w-auto md:justify-end">\n',
+    '          <div className="mt-1 flex w-full shrink-0 flex-wrap items-center justify-center gap-2 pb-1 md:mt-0 md:w-auto md:justify-end md:gap-3 md:pb-2">\n',
+    "ChannelHero compact mobile action button row",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    '            <Button variant="tonal" onClick={() => void shareChannel(channelInfo)}>\n'
+    "              <Share2 size={16} />\n"
+    '              {getString("share")}\n'
+    "            </Button>\n",
+    '            <Button variant="tonal" onClick={() => void shareChannel(channelInfo)}>\n'
+    "              <Share2 size={16} />\n"
+    '              {getString("share")}\n'
+    "            </Button>\n"
+    "            {IS_ADAPTIVE_LAYOUT && onToggleSearch && (\n"
+    "              <button\n"
+    '                type="button"\n'
+    '                aria-label={getString("channel_search_placeholder")}\n'
+    "                aria-pressed={Boolean(searchOpen)}\n"
+    "                onClick={onToggleSearch}\n"
+    "                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors active:scale-95 ${\n"
+    "                  searchOpen\n"
+    '                    ? "bg-primary/20 text-primary ring-1 ring-primary/40"\n'
+    '                    : "bg-surface-container-high text-chrome-neutral-200 hover:bg-surface-container-highest"\n'
+    "                }`}\n"
+    "              >\n"
+    "                <Search size={17} />\n"
+    "              </button>\n"
+    "            )}\n",
+    "ChannelHero mobile channel search button in action row",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    '            className="group mb-8 block max-w-3xl text-start"\n'
+    "            onClick={() => (onOpenAbout ? onOpenAbout() : setDescExpanded((open) => !open))}\n"
+    "          >\n"
+    '            <span dir="auto"\n'
+    "              className={`block text-sm leading-relaxed text-chrome-neutral-400 transition-colors group-hover:text-chrome-neutral-300 ${\n"
+    '                descExpanded ? "whitespace-pre-wrap" : "line-clamp-2"\n'
+    "              }`}\n",
+    '            className="group mb-4 block max-w-3xl text-start sm:mb-8"\n'
+    "            onClick={() => (onOpenAbout ? onOpenAbout() : setDescExpanded((open) => !open))}\n"
+    "          >\n"
+    '            <span dir="auto"\n'
+    "              className={`text-sm leading-relaxed text-chrome-neutral-400 transition-colors group-hover:text-chrome-neutral-300 ${\n"
+    '                descExpanded ? "block whitespace-pre-wrap" : "line-clamp-2"\n'
+    "              }`}\n",
+    "ChannelHero tighter mobile description margin and WebKit line-clamp fix",
 )
 
 # 7j. Mobile-first Library quick-access shortcuts (replaces the old desktop Sidebar "You" links
