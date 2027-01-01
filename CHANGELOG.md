@@ -7,6 +7,10 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+---
+
+## [0.1.0-beta4-ios.20270101] — 2027-01-01
+
 - Move the iOS channel search button up into a single-row channel hero action bar beside Subscribe, Note, and Share, remove the horizontal scrollbar from the mobile channel tab strip, flush-align the active tab indicator with subtle scroll edge fades, and tighten mobile channel hero spacing (#267).
 - Automatically probe and rebind the local media proxy listeners on iOS foreground/playback resume and socket errors so paused videos resume cleanly after locking the screen instead of failing with `NSURLErrorDomain -1004` until app restart (#266).
 - Separate **In-app notifications** from **System notifications** in **Settings → Notifications**, add a **Default for subscribed channels** mode (**All channels** vs. **Only selected channels**) plus bulk **Mute all / Notify all**, and allow per-channel **Shorts**, **In-app**, and **System** notification overrides (#260, #261, #262).
