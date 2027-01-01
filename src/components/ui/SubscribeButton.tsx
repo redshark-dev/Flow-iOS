@@ -1,16 +1,16 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { BellOff, BellRing, Check, ChevronDown, Eye, EyeOff, FolderPlus, Pin, PinOff, Tag, UserMinus } from "lucide-react";
 import { Button } from "./Button";
 import { AnchoredPortalMenu, type MenuAnchor } from "./AnchoredPortalMenu";
 import { useSubscriptionStore } from "../../store/useSubscriptionStore";
-import { useNotificationStore } from "../../store/useNotificationStore";
-import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useChannelShortsStore } from "../../store/useChannelShortsStore";
 import { useShortsEnabled } from "../../lib/useShortsContent";
 import { AddToGroupDialog } from "../subscriptions/AddToGroupDialog";
 import { ChannelTagsDialog } from "../subscriptions/ChannelTagsDialog";
-import { SETTINGS } from "../../lib/settings/schema";
+import {
+  ChannelNotificationControls,
+  useEffectiveChannelNotification,
+} from "../subscriptions/ChannelNotificationControls";
 import { MOTION_EASE, motionMs } from "../../lib/motion";
 import { getString } from "../../lib/i18n/index";
 import { alignToEnd } from "../../lib/direction";
@@ -59,14 +59,10 @@ export function SubscribeButton({
   className = "",
   showNotificationMenu = true,
 }: SubscribeButtonProps) {
-  const navigate = useNavigate();
   const active = useSubscriptionStore((state) => state.isSubscribed(channelId));
   const { pins, togglePin } = useSubscriptionOrder();
-  const channelNotificationsOn = useNotificationStore(
-    (state) => state.channelNotifications[cleanChannelId(channelId)] !== false,
-  );
-  const allNotificationsOn = useAppSettingsStore((state) => state.values[SETTINGS.NOTIFICATIONS_ENABLED] !== "false");
-  const notificationsOn = channelNotificationsOn && allNotificationsOn;
+  const notif = useEffectiveChannelNotification(channelId);
+  const notificationsOn = notif.active;
   const cleanId = cleanChannelId(channelId);
   const shortsEnabled = useShortsEnabled();
   const shortsExcluded = useChannelShortsStore((state) => state.excluded.has(cleanId));
@@ -172,46 +168,14 @@ export function SubscribeButton({
           onClose={closeMenu}
           className="z-[70] w-64 overflow-hidden rounded-xl border border-outline-soft bg-surface-container-high py-1.5"
         >
-          <div className="px-3.5 py-1.5 text-xs font-semibold uppercase tracking-widest text-chrome-neutral-500">
-            {getString("subscription_notifications_label")}
-          </div>
-
-          <MenuRow
-            icon={<BellRing size={16} />}
-            label={getString("subscription_notifications_all")}
-            selected={channelNotificationsOn}
-            onSelect={() => {
-              if (!channelNotificationsOn && allNotificationsOn) ring();
-              void useNotificationStore.getState().setChannelNotification(channelId, true);
-              closeMenu();
+          <ChannelNotificationControls
+            channelId={channelId}
+            onEnable={() => {
+              if (!notif.enabled && notif.allNotificationsOn) ring();
             }}
+            onDisable={closeMenu}
+            onNavigateSettings={closeMenu}
           />
-          <MenuRow
-            icon={<BellOff size={16} />}
-            label={getString("subscription_notifications_none")}
-            selected={!channelNotificationsOn}
-            onSelect={() => {
-              void useNotificationStore.getState().setChannelNotification(channelId, false);
-              closeMenu();
-            }}
-          />
-
-          {!allNotificationsOn && (
-            <div className="px-3.5 pb-2 pt-1 text-xs leading-relaxed text-chrome-neutral-400">
-              {getString("subscription_notifications_master_off")}{" "}
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  closeMenu();
-                  navigate("/settings", { state: { settingsCategory: "subscriptions" } });
-                }}
-                className="font-medium text-chrome-neutral-200 underline underline-offset-2 transition-colors duration-200 ease-out hover:text-chrome-neutral-100"
-              >
-                {getString("subscription_notifications_open_settings")}
-              </button>
-            </div>
-          )}
 
           <div className="my-1.5 h-px bg-chrome-neutral-800" />
 
