@@ -119,7 +119,8 @@ use commands::media_keys::{
 };
 use commands::music::{
     get_cached_music_home_page, get_music_album_continuation, get_music_album_page,
-    get_music_artist_items, get_music_artist_page, get_music_captions_lrc, get_music_charts_page,
+    get_music_artist_facts, get_music_artist_items, get_music_artist_page,
+    get_music_artist_popular_songs, get_music_captions_lrc, get_music_charts_page,
     get_music_deep_cuts, get_music_explore_page, get_music_home_page, get_music_linked_artists,
     get_music_lyrics_typed, get_music_mood_genre, get_music_mood_groups, get_music_moods,
     get_music_new_releases, get_music_playlist_continuation, get_music_playlist_page,
@@ -131,9 +132,10 @@ use commands::music::{
 };
 use commands::music_brain::{
     block_music_artist, dislike_music_artist, favourite_music_artist, get_blocked_music_artists,
-    get_daily_mixes, get_heavy_rotation, get_music_artist_insights, get_music_brain_snapshot,
-    get_music_rediscover, get_music_taste_profile, get_music_time_rotation, rank_music_candidates,
-    record_music_interaction, reset_music_brain, set_favourite_music_artist, unblock_music_artist,
+    get_daily_mixes, get_heavy_rotation, get_listened_music_artists, get_music_artist_insights,
+    get_music_brain_snapshot, get_music_rediscover, get_music_taste_profile,
+    get_music_time_rotation, rank_music_candidates, record_music_interaction, reset_music_brain,
+    set_favourite_music_artist, unblock_music_artist,
 };
 use commands::music_queue::{
     clear_music_queue_state, get_music_resume_position, load_music_queue_state,
@@ -1257,7 +1259,9 @@ pub fn run() {
             get_music_search_suggestions,
             get_music_album_page,
             get_music_album_continuation,
+            get_music_artist_facts,
             get_music_artist_page,
+            get_music_artist_popular_songs,
             get_music_playlist_page,
             get_music_playlist_continuation,
             get_music_watch_queue,
@@ -1281,6 +1285,7 @@ pub fn run() {
             set_favourite_music_artist,
             favourite_music_artist,
             get_music_artist_insights,
+            get_listened_music_artists,
             block_music_artist,
             unblock_music_artist,
             get_blocked_music_artists,

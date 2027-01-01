@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getMusicArtistItems, getMusicArtistPage } from './api/music';
 import { getBackendErrorMessage } from './api/errors';
+import { latestRelease, type LatestRelease } from './latestRelease';
 import type {
   AlbumItem,
   ArtistItem,
@@ -92,6 +93,7 @@ export interface ArtistPageData {
   header: ArtistHeader;
   about: string | null;
   aboutLinks: ArtistAboutLink[];
+  totalViews: number | null;
   shuffle: MusicWatchTarget | null;
   radio: MusicWatchTarget | null;
   topSongs: SongItem[];
@@ -100,7 +102,12 @@ export interface ArtistPageData {
   albumsMore: ArtistMoreEndpoint | null;
   singles: AlbumItem[];
   singlesMore: ArtistMoreEndpoint | null;
+  /** The newest release, when it is from this year or last. */
+  latest: LatestRelease | null;
   videos: SongItem[];
+  videosMore: ArtistMoreEndpoint | null;
+  live: SongItem[];
+  playlists: PlaylistItem[];
   related: ArtistItem[];
   featuredOn: PlaylistItem[];
 }
@@ -132,6 +139,7 @@ export function segmentArtistPage(page: ArtistPage): ArtistPageData {
         url: sanitizeArtistAboutUrl(link.url),
       }))
       .filter((link) => link.label.length > 0 && link.url.length > 0),
+    totalViews: page.totalViews ?? null,
     shuffle: page.shuffle ?? null,
     radio: page.radio ?? null,
     topSongs: [],
@@ -140,7 +148,11 @@ export function segmentArtistPage(page: ArtistPage): ArtistPageData {
     albumsMore: null,
     singles: [],
     singlesMore: null,
+    latest: null,
     videos: [],
+    videosMore: null,
+    live: [],
+    playlists: [],
     related: [],
     featuredOn: [],
   };
@@ -165,7 +177,15 @@ export function segmentArtistPage(page: ArtistPage): ArtistPageData {
         data.singlesMore = moreOf(section);
         break;
       case 'videos':
-        if (!data.videos.length) data.videos = pick(section.items, 'song');
+        if (data.videos.length) break;
+        data.videos = pick(section.items, 'song');
+        data.videosMore = moreOf(section);
+        break;
+      case 'livePerformances':
+        if (!data.live.length) data.live = pick(section.items, 'song');
+        break;
+      case 'artistPlaylists':
+        if (!data.playlists.length) data.playlists = pick(section.items, 'playlist');
         break;
       case 'relatedArtists':
         if (!data.related.length) data.related = pick(section.items, 'artist');
@@ -176,6 +196,7 @@ export function segmentArtistPage(page: ArtistPage): ArtistPageData {
     }
   }
 
+  data.latest = latestRelease(data.albums, data.singles, new Date().getFullYear());
   return data;
 }
 

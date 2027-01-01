@@ -87,6 +87,7 @@ pub fn parse_artist_page(browse_id: &str, res: &Value) -> ArtistPage {
             thumbnail,
             channel_id: Some(browse_id.to_string()),
             is_profile: false,
+            audience_text: None,
         },
         sections: classify(sections, &artist_ids),
         description,
@@ -96,7 +97,17 @@ pub fn parse_artist_page(browse_id: &str, res: &Value) -> ArtistPage {
         subscriber_count_text,
         monthly_listener_count,
         is_subscribed: false,
+        total_views: total_views(res),
     }
+}
+
+/// The About section's "39,498,524,306 views", whatever the language groups the digits with.
+fn total_views(res: &Value) -> Option<u64> {
+    let text = shelves::section_list_contents(res)
+        .iter()
+        .find_map(|section| runs_text(&section["musicDescriptionShelfRenderer"]["subheader"]))?;
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    digits.parse().ok().filter(|views| *views > 0)
 }
 
 fn watch_target(button: &Value) -> Option<MusicWatchTarget> {
@@ -325,11 +336,17 @@ fn classify(
         .map(|((mut section, _, _), release)| {
             let items = &section.items;
             let all = |test: fn(&YTItem) -> bool| !items.is_empty() && items.iter().all(test);
+            let is_own = |id: Option<&str>| id.is_some_and(|id| artist_ids.contains(&id));
             section.kind = if section.kind == ArtistSectionKind::TopSongs {
                 ArtistSectionKind::TopSongs
             } else if let Some(kind) = release {
                 kind
             } else if all(|item| matches!(item, YTItem::Song(_))) {
+                // The live shelf's "more" link opens the artist's own page; Videos opens a playlist.
+                if is_own(section.more_endpoint_browse_id.as_deref()) {
+                    section.kind = ArtistSectionKind::LivePerformances;
+                    return section;
+                }
                 song_carousels += 1;
                 if song_carousels == 1 {
                     ArtistSectionKind::Videos
@@ -338,14 +355,17 @@ fn classify(
                 }
             } else if all(|item| matches!(item, YTItem::Artist(_))) {
                 ArtistSectionKind::RelatedArtists
-            } else if all(|item| matches!(item, YTItem::Playlist(_)))
-                && section.more_endpoint_browse_id.is_none()
-                && !items.iter().any(|item| {
+            } else if all(|item| matches!(item, YTItem::Playlist(_))) {
+                if items.iter().any(|item| {
                     matches!(item, YTItem::Playlist(playlist)
-                        if playlist.author.as_ref().and_then(|author| author.id.as_deref()).is_some_and(|id| artist_ids.contains(&id)))
-                })
-            {
-                ArtistSectionKind::FeaturedOn
+                        if is_own(playlist.author.as_ref().and_then(|author| author.id.as_deref())))
+                }) {
+                    ArtistSectionKind::ArtistPlaylists
+                } else if section.more_endpoint_browse_id.is_none() {
+                    ArtistSectionKind::FeaturedOn
+                } else {
+                    ArtistSectionKind::Other
+                }
             } else {
                 ArtistSectionKind::Other
             };
@@ -449,9 +469,63 @@ mod tests {
                 ArtistSectionKind::Singles,
                 ArtistSectionKind::Albums,
                 ArtistSectionKind::FeaturedOn,
+                ArtistSectionKind::ArtistPlaylists,
+            ]
+        );
+    }
+
+    #[test]
+    fn live_performances_link_back_to_the_artist() {
+        let video = |more: Option<&str>| {
+            let song = json!({ "musicTwoRowItemRenderer": {
+                "title": { "runs": [{ "text": "Video" }] },
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "v1" } }
+            } });
+            (
+                section(
+                    vec![crate::api::innertube::music::parse::items::parse_yt_item(&song).unwrap()],
+                    more,
+                ),
+                None,
+                false,
+            )
+        };
+        let kinds: Vec<_> = classify(
+            vec![
+                video(Some("UCartist")),
+                video(Some("VLOLAK5uy")),
+                video(None),
+            ],
+            &["UCartist"],
+        )
+        .iter()
+        .map(|section| section.kind)
+        .collect();
+        assert_eq!(
+            kinds,
+            [
+                ArtistSectionKind::LivePerformances,
+                ArtistSectionKind::Videos,
                 ArtistSectionKind::Other,
             ]
         );
+    }
+
+    #[test]
+    fn total_views_are_read_in_any_language() {
+        for text in [
+            "39,498 views",
+            "39.498\u{a0}Aufrufe",
+            "\u{8996}\u{8074}\u{56de}\u{6570} 39,498 \u{56de}",
+        ] {
+            let page = json!({ "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": {
+                "content": { "sectionListRenderer": { "contents": [
+                    { "musicDescriptionShelfRenderer": { "subheader": { "runs": [{ "text": text }] } } }
+                ] } }
+            } }] } } });
+            assert_eq!(total_views(&page), Some(39_498), "{text}");
+        }
+        assert_eq!(total_views(&json!({})), None);
     }
 
     fn songs_shelf(extra: &Value) -> Value {

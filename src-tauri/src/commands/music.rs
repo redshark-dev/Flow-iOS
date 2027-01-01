@@ -18,7 +18,7 @@ use crate::commands::music_brain::graph_taste;
 use crate::db::{music_content, music_home};
 use crate::errors::{AppError, ErrorResponse};
 use crate::models::music::{
-    AlbumItem, ArtistItem, ArtistPage, ChartsPage, ExplorePage, MoodAndGenreGroup,
+    AlbumItem, ArtistFacts, ArtistItem, ArtistPage, ChartsPage, ExplorePage, MoodAndGenreGroup,
     MoodAndGenreItem, SongItem,
 };
 use crate::models::music_pages::{
@@ -240,6 +240,28 @@ pub async fn get_music_artist_page(
 ) -> CmdResult<ArtistPage> {
     music
         .artist(&browse_id, Freshness::prefer_cached(prefer_cached))
+        .await
+        .map_err(ErrorResponse::from)
+}
+
+/// Up to 20 popular songs of an artist whose page listed `known_ids`.
+#[tauri::command]
+pub async fn get_music_artist_popular_songs(
+    browse_id: String,
+    known_ids: Vec<String>,
+    music: State<'_, MusicService>,
+) -> CmdResult<Vec<SongItem>> {
+    music
+        .artist_popular_songs(&browse_id, &known_ids)
+        .await
+        .map_err(ErrorResponse::from)
+}
+
+/// Where an artist is from, their genres, links and Last.fm figures.
+#[tauri::command]
+pub async fn get_music_artist_facts(channel_id: String, name: String) -> CmdResult<ArtistFacts> {
+    let name = search_query(&name, MAX_MUSIC_SEARCH_CHARS).map_err(ErrorResponse::from)?;
+    MusicService::artist_facts(channel_id.trim(), &name)
         .await
         .map_err(ErrorResponse::from)
 }

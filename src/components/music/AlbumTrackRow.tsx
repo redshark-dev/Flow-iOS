@@ -7,6 +7,7 @@ import { artistsText, formatTime } from '../../lib/musicFormat';
 import { upgradeMusicImageUrl } from '../../lib/thumbnails';
 import { extractDominantColorFromImage, useDominantColor } from '../../lib/useDominantColor';
 import { ColorWash, COLOR_WASH_HOST } from '../ui/ColorWash';
+import { useTrackDuration } from '../../lib/trackDuration';
 import { useImageFallback } from '../../lib/useImageFallback';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import { youtubeMusicWatchUrl } from '../../lib/youtubeUrl';
@@ -37,6 +38,7 @@ interface AlbumTrackRowProps {
   index: number;
   isCurrent: boolean;
   isPlaying: boolean;
+  /** The play count: in the Streams column, or after the artist without one. */
   streamsText?: string | null;
   showArtwork?: boolean;
   showStreamsColumn?: boolean;
@@ -124,7 +126,7 @@ export function AlbumTrackRow({
 }: AlbumTrackRowProps) {
   const artistLabel = artistsText(track.artists);
   const suspectedAi = useAiMusicVerdict(track.artists.map((artist) => artist.id)) === 'warn';
-  const duration = track.duration == null ? '' : formatTime(track.duration);
+  const inlineStreams = showStreamsColumn ? null : streamsText;
   const showEq = isCurrent && isPlaying;
   const [isHovered, setIsHovered] = useState(false);
   const songLike = useSongLike(track);
@@ -134,6 +136,8 @@ export function AlbumTrackRow({
   const preloadedColor = useDominantColor(colorImageSrc);
   const playNextInQueue = useMusicPlayerStore((s) => s.playNextInQueue);
   const menu = useMusicContextMenu(true);
+  const seconds = useTrackDuration(track, menu.cardRef);
+  const duration = seconds == null ? '' : formatTime(seconds);
   const navActions = useTrackNavActions(track);
   const radioActions = useTrackRadioAction(track);
   const downloadActions = useTrackDownloadAction(track);
@@ -297,19 +301,21 @@ export function AlbumTrackRow({
         >
           {track.title}
         </span>
-        {((showArtist && artistLabel) || track.explicit || suspectedAi) && (
+        {((showArtist && artistLabel) || inlineStreams || track.explicit || suspectedAi) && (
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-chrome-neutral-400 transition-colors duration-200 ease-out group-hover:text-chrome-neutral-300">
             {track.explicit ? <ExplicitBadge /> : null}
             {suspectedAi ? <SuspectedAiTag /> : null}
             {showArtist && artistLabel ? (
               <ArtistLinks artists={track.artists} plain={Boolean(selection)} className="line-clamp-1" />
             ) : null}
+            {showArtist && artistLabel && inlineStreams ? <span aria-hidden="true">•</span> : null}
+            {inlineStreams ? <span dir="auto" className="shrink-0 tabular-nums">{inlineStreams}</span> : null}
           </span>
         )}
       </div>
 
       {showStreamsColumn ? (
-        <span className="hidden w-32 shrink-0 text-end font-mono text-sm tabular-nums text-chrome-neutral-500 lg:block">
+        <span dir="auto" className="hidden w-44 shrink-0 text-end text-sm tabular-nums text-chrome-neutral-500 lg:block">
           {streamsText ?? ''}
         </span>
       ) : null}

@@ -8,7 +8,7 @@ import {
   loadAlbumSongs,
   useCollectionDownloadState,
 } from '../../lib/useCollectionDownloads';
-import { avatarSize, upgradeAvatarUrl, upgradeMusicImageUrl } from '../../lib/thumbnails';
+import { avatarSize, isUnavailableYoutubeThumbnail, thumbnailVideoId, upgradeAvatarUrl, upgradeMusicImageUrl, youtubeHqDefaultUrl } from '../../lib/thumbnails';
 import { imageSizeStep } from '../../lib/thumbnailTiers';
 import { extractDominantColorFromImage, useDominantColor } from '../../lib/useDominantColor';
 import { ColorWash, COLOR_WASH_HOST } from '../ui/ColorWash';
@@ -20,6 +20,8 @@ import { showSaveFailedToast, showSaveToast } from '../../lib/saveToast';
 import { toggleSongLikeWithToast } from '../../lib/songLikeToast';
 import { useSongMenuActions } from './useSongMenuActions';
 import { useDownloadStore } from '../../store/useDownloadStore';
+import { formatTime } from '../../lib/musicFormat';
+import { useTrackDuration } from '../../lib/trackDuration';
 import { useImageFallback } from '../../lib/useImageFallback';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import { useMusicCardMaxPx, useMusicCardWidth } from '../../lib/useMusicCardWidth';
@@ -48,7 +50,7 @@ export type MusicItemCardProps = BaseProps &
     | { variant: 'playlist'; item: PlaylistItem }
     | { variant: 'song'; item: SongItem }
     | { variant: 'video'; item: SongItem }
-    | { variant: 'artist'; item: ArtistItem }
+    | { variant: 'artist'; item: ArtistItem; /** Shown in place of the audience. */ note?: string }
     | { variant: 'podcast'; item: PodcastItem }
     | { variant: 'episode'; item: EpisodeItem }
     | {
@@ -62,6 +64,8 @@ export type MusicItemCardProps = BaseProps &
         position?: number;
         /** Adds an album column, for a table with a header. */
         showAlbum?: boolean;
+        /** Adds the play count after the artist. */
+        showCount?: boolean;
         /** Set when the row around it already has the cover's colour. */
         plain?: boolean;
       }
@@ -73,16 +77,14 @@ function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
 }
 
-function formatDuration(seconds?: number | null): string {
-  if (!seconds || seconds <= 0) return '';
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
 function artistsText(artists?: { name: string }[] | null): string {
   if (!artists?.length) return '';
   return artists.map((a) => a.name).filter(Boolean).join(', ');
+}
+
+/** "Eminem • 2.6B plays" */
+function countedSubtitle(item: SongItem): string {
+  return joinIsolated([artistsText(item.artists), item.viewsText]);
 }
 
 function videoIdOf(track: SongItem): string {
@@ -216,7 +218,10 @@ function Artwork({
     ? upgradeAvatarUrl(src, drawnPx ? avatarSize(drawnPx) : undefined)
     : upgradeMusicImageUrl(src, drawnPx ? imageSizeStep(drawnPx) : undefined);
   const imageSrc = useProxiedImageUrl(upgradedSrc);
-  const { src: displaySrc, onError } = useImageFallback([imageSrc]);
+  // YouTube answers with a grey picture when a video has none at the size asked for; every video has this one.
+  const videoId = thumbnailVideoId(upgradedSrc);
+  const smallerSrc = videoId ? youtubeHqDefaultUrl(videoId) : undefined;
+  const { src: displaySrc, onError } = useImageFallback([imageSrc, useProxiedImageUrl(smallerSrc)]);
   if (!displaySrc) {
     return (
       <div
@@ -237,7 +242,10 @@ function Artwork({
       src={displaySrc}
       alt={alt}
       loading="lazy"
-      onLoad={(event) => onLoad?.(event.currentTarget)}
+      onLoad={(event) => {
+        if (isUnavailableYoutubeThumbnail(event.currentTarget)) onError();
+        else onLoad?.(event.currentTarget);
+      }}
       onError={onError}
       className={cx('object-cover', rounded, className)}
     />
@@ -434,6 +442,7 @@ function SquareCard({
 
 /** Variant D — 16:9 card for music videos (distinct from square album art). */
 function VideoCard16x9({
+  item,
   title,
   subtitle,
   thumbnail,
@@ -442,6 +451,7 @@ function VideoCard16x9({
   className,
   fill,
 }: {
+  item: SongItem;
   title: string;
   subtitle: string;
   thumbnail?: string | null;
@@ -452,9 +462,12 @@ function VideoCard16x9({
 }) {
   const washSrc = useProxiedImageUrl(upgradeMusicImageUrl(thumbnail, 480));
   const wash = useHoverWashColor(washSrc);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const seconds = useTrackDuration(item, cardRef);
 
   return (
     <div
+      ref={cardRef}
       role="button"
       tabIndex={0}
       {...{ [CARD_FOCUS_ATTR]: "" }}
@@ -478,6 +491,11 @@ function VideoCard16x9({
           className="h-full w-full ring-1 ring-chrome-neutral-800/50"
           iconSize="w-10 h-10"
         />
+        {seconds ? (
+          <span className="absolute bottom-2 end-2 rounded-md bg-chrome-black/80 px-1.5 py-0.5 text-xs font-medium tabular-nums text-chrome-white transition-opacity duration-200 ease-out group-hover:opacity-0">
+            {formatTime(seconds)}
+          </span>
+        ) : null}
         <button
           type="button"
           aria-label={getString('music_play')}
@@ -501,12 +519,14 @@ function VideoCard16x9({
 /** Variant B — circular card for artists. */
 function CircleCard({
   title,
+  subtitle,
   thumbnail,
   onOpen,
   className,
   fill,
 }: {
   title: string;
+  subtitle?: string | null;
   thumbnail?: string | null;
   onOpen?: () => void;
   className?: string;
@@ -542,7 +562,10 @@ function CircleCard({
           drawnPx={fill ? undefined : 160}
         />
       </div>
-      <span dir="auto" title={title} className="line-clamp-2 text-center font-medium text-chrome-neutral-100">{title}</span>
+      <div className="flex max-w-full flex-col gap-0.5">
+        <span dir="auto" title={title} className="line-clamp-2 text-center font-medium text-chrome-neutral-100">{title}</span>
+        {subtitle && <span dir="auto" className="line-clamp-1 text-sm tabular-nums text-chrome-neutral-400">{subtitle}</span>}
+      </div>
     </div>
   );
 }
@@ -558,12 +581,14 @@ function ListRow({
   suspectedAi,
   position,
   showAlbum = false,
+  showCount = false,
   plain = false,
 }: {
   item: SongItem;
   suspectedAi: boolean;
   position?: number;
   showAlbum?: boolean;
+  showCount?: boolean;
   plain?: boolean;
   onPlay?: () => void;
   onNavigate?: () => void;
@@ -573,8 +598,7 @@ function ListRow({
 }) {
   const trackId = videoIdOf(item);
   const title = item.title;
-  const subtitle = artistsText(item.artists);
-  const duration = formatDuration(item.duration);
+  const subtitle = showCount ? countedSubtitle(item) : artistsText(item.artists);
   const explicit = item.explicit;
   const [isHovered, setIsHovered] = useState(false);
   const songLike = useSongLike(item);
@@ -586,6 +610,8 @@ function ListRow({
   const playerIsPlaying = useMusicPlayerStore((s) => s.isPlaying);
   const songActions = useSongMenuActions(item, { onNavigate });
   const menu = useMusicContextMenu(true);
+  const seconds = useTrackDuration(item, menu.cardRef);
+  const duration = seconds ? formatTime(seconds) : '';
   const isPlayingTrack = !!currentTrack && videoIdOf(currentTrack) === trackId && playerIsPlaying;
   const isHighlighted = isHovered || isPlayingTrack;
   const activeColor = dominantColor ?? preloadedColor;
@@ -782,7 +808,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
           item={props.item}
           menuKind="track"
           title={props.item.title}
-          subtitle={labelled(artistsText(props.item.artists))}
+          subtitle={labelled(countedSubtitle(props.item))}
           thumbnail={props.item.thumbnail}
           onPlay={onPlay}
           onOpen={onOpen ?? onPlay}
@@ -793,8 +819,9 @@ export function MusicItemCard(props: MusicItemCardProps) {
     case 'video':
       return (
         <VideoCard16x9
+          item={props.item}
           title={props.item.title}
-          subtitle={labelled(artistsText(props.item.artists))}
+          subtitle={labelled(countedSubtitle(props.item))}
           thumbnail={props.item.thumbnail}
           onPlay={onPlay}
           onOpen={onOpen}
@@ -806,6 +833,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
       return (
         <CircleCard
           title={props.item.title}
+          subtitle={props.note ?? props.item.audienceText}
           thumbnail={props.item.thumbnail}
           onOpen={onOpen}
           className={className}
@@ -847,6 +875,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
           menuActions={props.menuActions}
           position={props.position}
           showAlbum={props.showAlbum}
+          showCount={props.showCount}
           plain={props.plain}
           className={className}
         />

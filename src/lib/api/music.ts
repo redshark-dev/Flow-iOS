@@ -7,6 +7,7 @@ import { invokeBackend } from "./errors";
 import type {
   AlbumItem,
   AlbumPage,
+  ArtistFacts,
   ArtistItem,
   ArtistPage,
   CachedMusicHomePage,
@@ -142,6 +143,16 @@ export function getMusicAlbumContinuation(continuation: string): Promise<SongCon
 
 export function getMusicArtistPage(browseId: string, options: MusicPageOptions = {}): Promise<ArtistPage> {
   return invokeBackend<ArtistPage>("get_music_artist_page", { browseId, preferCached: options.preferCached });
+}
+
+/** Up to 20 popular songs. `knownIds` are the ones the artist page listed, to recognise the right list. */
+export function getMusicArtistPopularSongs(browseId: string, knownIds: string[]): Promise<SongItem[]> {
+  return invokeBackend<SongItem[]>("get_music_artist_popular_songs", { browseId, knownIds });
+}
+
+/** Sends the artist's channel and name to MusicBrainz, and the name to Last.fm. */
+export function getMusicArtistFacts(channelId: string, name: string): Promise<ArtistFacts> {
+  return invokeBackend<ArtistFacts>("get_music_artist_facts", { channelId, name });
 }
 
 export function getMusicPlaylistPage(
@@ -333,6 +344,13 @@ export interface MusicArtistInsights {
 /** Your own listening for one artist, or null when no play was ever counted. */
 export function getMusicArtistInsights(artistId: string | null, artistName: string): Promise<MusicArtistInsights | null> {
   return invokeBackend<MusicArtistInsights | null>("get_music_artist_insights", { artistId, artistName });
+}
+
+/** The ids of those artists the user has played. */
+export function getListenedMusicArtists(artists: { id: string; title: string }[]): Promise<string[]> {
+  return invokeBackend<string[]>("get_listened_music_artists", {
+    artists: artists.map((artist) => [artist.id, artist.title]),
+  });
 }
 
 export function getMusicTasteProfile(): Promise<MusicTasteProfile> {
