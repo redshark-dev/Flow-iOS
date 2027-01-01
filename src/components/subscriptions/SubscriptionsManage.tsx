@@ -1,15 +1,18 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { User } from "lucide-react";
+import { BellOff, BellRing, User } from "lucide-react";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { getString } from "../../lib/i18n/index";
 import { resolveDragMove, useListDragSensors } from "../../lib/sortableList";
 import { pinnedFirst } from "../../lib/subscriptionPins";
 import { SUBSCRIPTION_SORT_OPTIONS, channelsOfKind, type SubscriptionKind, type SubscriptionSortMode } from "../../lib/subscriptionSort";
+import { useNotificationStore } from "../../store/useNotificationStore";
 import type { SubscribedChannel } from "../../store/useSubscriptionStore";
 import type { ChannelDetails } from "../../types/video";
+import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { FilterSelect } from "../ui/FilterSelect";
+import { useNotificationGlobalDefaults } from "./ChannelNotificationControls";
 import { SubscriptionManageRow } from "./SubscriptionManageRow";
 
 interface SubscriptionsManageProps {
@@ -70,12 +73,28 @@ export function SubscriptionsManage({
   onUnsubscribe,
 }: SubscriptionsManageProps) {
   const [kind, setKind] = useState<SubscriptionKind>("video");
+  const { defaultAll } = useNotificationGlobalDefaults();
   const shown = useMemo(() => channelsOfKind(channels, kind), [channels, kind]);
   const { pinned, rest } = useMemo(() => {
     const ordered = pinnedFirst(shown, pins);
     return { pinned: ordered.channels.slice(0, ordered.pinnedCount), rest: ordered.channels.slice(ordered.pinnedCount) };
   }, [shown, pins]);
   const manual = sortMode === "manual";
+  const anyEnabled = useMemo(
+    () =>
+      shown.some((channel) => {
+        const pref = channelNotifications[channel.id];
+        return pref === undefined ? defaultAll : pref;
+      }),
+    [shown, channelNotifications, defaultAll],
+  );
+  const toggleAllNotifications = () => {
+    void useNotificationStore.getState().setAllChannelNotifications(
+      shown.map((channel) => channel.id),
+      !anyEnabled,
+      defaultAll,
+    );
+  };
 
   const row = (channel: SubscribedChannel, isPinned: boolean, draggable: boolean) => (
     <SubscriptionManageRow
@@ -103,13 +122,19 @@ export function SubscriptionsManage({
           <h2 className="text-xl font-semibold text-chrome-neutral-100">{getString("subscriptions_manage_header")}</h2>
           <p className="mt-1 text-sm text-chrome-neutral-400">{getString("subscriptions_manage_subtitle", shown.length)}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Chip active={kind === "video"} aria-pressed={kind === "video"} onClick={() => setKind("video")}>
             {getString("subscriptions_kind_videos")}
           </Chip>
           <Chip active={kind === "music"} aria-pressed={kind === "music"} onClick={() => setKind("music")}>
             {getString("subscriptions_kind_music")}
           </Chip>
+          {shown.length > 0 && (
+            <Button variant="tonal" size="sm" onClick={toggleAllNotifications}>
+              {anyEnabled ? <BellOff size={15} /> : <BellRing size={15} />}
+              {getString(anyEnabled ? "subscriptions_mute_all" : "subscriptions_enable_all")}
+            </Button>
+          )}
           <FilterSelect<SubscriptionSortMode>
             label={getString("subscriptions_sort_label")}
             value={sortMode}

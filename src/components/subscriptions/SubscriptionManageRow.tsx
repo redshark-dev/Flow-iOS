@@ -1,13 +1,20 @@
+import { useRef, useState } from "react";
 import type React from "react";
 import { BellOff, BellRing, GripVertical, Pin, PinOff } from "lucide-react";
 import { useSortable } from "@dnd-kit/sortable";
+import { alignToEnd } from "../../lib/direction";
 import { getString } from "../../lib/i18n/index";
 import { sortableRowStyle } from "../../lib/sortableList";
 import type { SubscribedChannel } from "../../store/useSubscriptionStore";
 import type { ChannelDetails } from "../../types/video";
+import { AnchoredPortalMenu, type MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { AvatarMusicBadge } from "../ui/AvatarMusicBadge";
 import { Button } from "../ui/Button";
 import { ChannelAvatarImage, getAvatarUrl } from "./ChannelAvatarImage";
+import {
+  ChannelNotificationControls,
+  useEffectiveChannelNotification,
+} from "./ChannelNotificationControls";
 
 export interface SubscriptionManageRowProps {
   channel: SubscribedChannel;
@@ -28,14 +35,23 @@ function RowBody({
   channel,
   details,
   pinned,
-  notificationsOn,
   onTogglePin,
-  onSetNotification,
   onOpenChannel,
   onUnsubscribe,
   handle,
 }: Omit<SubscriptionManageRowProps, "draggable"> & { handle?: React.ReactNode }) {
   const avatarUrl = getAvatarUrl(channel.avatarUrl) || getAvatarUrl(details?.avatarUrl);
+  const bellRef = useRef<HTMLSpanElement>(null);
+  const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
+  const notif = useEffectiveChannelNotification(channel.id);
+  const toggleMenu = () => {
+    if (menuAnchor) {
+      setMenuAnchor(null);
+      return;
+    }
+    const rect = bellRef.current?.getBoundingClientRect();
+    if (rect) setMenuAnchor({ top: rect.bottom + 8, ...alignToEnd(rect) });
+  };
   return (
     <>
       {handle}
@@ -69,16 +85,33 @@ function RowBody({
         {pinned ? <PinOff size={16} /> : <Pin size={16} />}
       </Button>
 
-      <Button
-        variant="ghost"
-        size="sm"
-        title={getString(notificationsOn ? "subscription_notifications_on" : "subscription_notifications_off")}
-        aria-pressed={notificationsOn}
-        className={notificationsOn ? "text-[var(--color-primary)]" : "text-chrome-neutral-400"}
-        onClick={() => onSetNotification(channel.id, !notificationsOn)}
-      >
-        {notificationsOn ? <BellRing size={16} /> : <BellOff size={16} />}
-      </Button>
+      <span ref={bellRef} className="inline-flex shrink-0">
+        <Button
+          variant="ghost"
+          size="sm"
+          title={getString(notif.active ? "subscription_notifications_on" : "subscription_notifications_off")}
+          aria-haspopup="menu"
+          aria-expanded={menuAnchor !== null}
+          aria-pressed={notif.active}
+          className={notif.active ? "text-[var(--color-primary)]" : "text-chrome-neutral-400"}
+          onClick={toggleMenu}
+        >
+          {notif.active ? <BellRing size={16} /> : <BellOff size={16} />}
+        </Button>
+      </span>
+      {menuAnchor && (
+        <AnchoredPortalMenu
+          anchor={menuAnchor}
+          onClose={() => setMenuAnchor(null)}
+          className="z-[70] w-60 overflow-hidden rounded-xl border border-outline-soft bg-surface-container-high py-1.5"
+        >
+          <ChannelNotificationControls
+            channelId={channel.id}
+            onDisable={() => setMenuAnchor(null)}
+            onNavigateSettings={() => setMenuAnchor(null)}
+          />
+        </AnchoredPortalMenu>
+      )}
 
       <Button
         variant="ghost"

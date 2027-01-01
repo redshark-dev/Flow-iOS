@@ -1,11 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import { BellOff, BellRing, ListOrdered, Pin, PinOff, Tag, UserMinus } from 'lucide-react';
 import type { SubscribedChannel } from '../../store/useSubscriptionStore';
-import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import { useEffectiveChannelNotification } from '../subscriptions/ChannelNotificationControls';
 import { MediaMenu, type MediaMenuAction } from '../ui/MediaMenu';
 import type { MenuAnchor } from '../ui/AnchoredPortalMenu';
-import { SETTINGS } from '../../lib/settings/schema';
 import { getString } from '../../lib/i18n/index';
 import { unsubscribeWithUndo } from '../../lib/subscriptionActions';
 import { SUBSCRIPTION_SORT_OPTIONS } from '../../lib/subscriptionSort';
@@ -34,8 +33,9 @@ export function SubscriptionRailMenu({
 }) {
   const navigate = useNavigate();
   const { sortMode, setSortMode, togglePin } = useSubscriptionOrder();
-  const notificationsOn = useNotificationStore((state) => state.channelNotifications[channel.id] !== false);
-  const allNotificationsOn = useAppSettingsStore((state) => state.values[SETTINGS.NOTIFICATIONS_ENABLED] !== 'false');
+  const notif = useEffectiveChannelNotification(channel.id);
+  const notificationsOn = notif.enabled;
+  const allNotificationsOn = notif.allNotificationsOn;
   const avatar = useProxiedImageUrl(upgradeAvatarUrl(channel.avatarUrl, avatarSize(40)));
   const tagsShown = showsTags(useOrganizeMode());
 
@@ -53,7 +53,8 @@ export function SubscriptionRailMenu({
       icon: notificationsOn ? <BellRing size={16} /> : <BellOff size={16} />,
       group: 'library',
       active: notificationsOn,
-      onSelect: () => useNotificationStore.getState().setChannelNotification(channel.id, !notificationsOn),
+      onSelect: () =>
+        useNotificationStore.getState().setChannelNotification(channel.id, !notificationsOn, notif.defaults.defaultAll),
     },
     ...(tagsShown
       ? [{
