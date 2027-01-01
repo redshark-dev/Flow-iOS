@@ -1751,6 +1751,7 @@ pub(crate) fn return_from_pip() {
 
 /// Plays at the wanted speed.
 fn play_on_main() {
+    crate::streaming::proxy::wake_all_listeners();
     WANTED.store(true, Ordering::Release);
     let player = PLAYER.load(Ordering::Acquire);
     if !player.is_null() {
@@ -1836,7 +1837,9 @@ pub async fn native_player_open(
     frame: Frame,
     backdrop: [f64; 3],
     settings: Settings,
+    streaming: tauri::State<'_, crate::streaming::proxy::StreamingManager>,
 ) -> Result<(), String> {
+    streaming.ensure_alive().await;
     on_main_thread(OPEN_CLOSE_TIMEOUT, move || {
         open_on_main(&url, start, &frame, backdrop, &settings)
     })?
@@ -1849,7 +1852,9 @@ pub async fn native_player_replace(
     url: String,
     max_size: f64,
     start: Option<f64>,
+    streaming: tauri::State<'_, crate::streaming::proxy::StreamingManager>,
 ) -> Result<(), String> {
+    streaming.ensure_alive().await;
     on_main_thread(OPEN_CLOSE_TIMEOUT, move || replace_on_main(&url, max_size, start))?
 }
 
@@ -1896,7 +1901,10 @@ pub async fn native_player_state() -> Result<Option<PlayerState>, String> {
 }
 
 #[tauri::command]
-pub fn native_player_play() {
+pub async fn native_player_play(
+    streaming: tauri::State<'_, crate::streaming::proxy::StreamingManager>,
+) {
+    streaming.ensure_alive().await;
     run_on_main(play_on_main);
 }
 

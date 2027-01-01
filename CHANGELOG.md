@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Automatically probe and rebind the local media proxy listeners on iOS foreground/playback resume and socket errors so paused videos resume cleanly after locking the screen instead of failing with `NSURLErrorDomain -1004` until app restart (#266).
 - Separate **In-app notifications** from **System notifications** in **Settings → Notifications**, add a **Default for subscribed channels** mode (**All channels** vs. **Only selected channels**) plus bulk **Mute all / Notify all**, and allow per-channel **Shorts**, **In-app**, and **System** notification overrides (#260, #261, #262).
 - Sync Flow Desktop through `3dfa9ec3`: paste YouTube links in Search for a live preview, open a channel's Videos or About tab from video descriptions, play/follow/share artists from Search top results, show up to 20 popular songs, latest release, song durations, play/audience counts, and MusicBrainz/Last.fm artist facts on artist pages (#259).
 
