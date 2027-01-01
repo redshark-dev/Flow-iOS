@@ -4,6 +4,9 @@ Privacy-first YouTube and YouTube Music client for iOS (`dev.redshark.flow`), bu
 
 Flow for iOS is a standalone **Hard Fork** of `Flow-Tube/Flow-Desktop` (originally bootstrapped from `Enumave/FlowiOS`). Upstream changes are tracked by `.github/workflows/upstream-watch.yml` and brought in deliberately via PRs rather than auto-merged.
 
+Phase: beta
+Rules: strict
+
 ## Repository layout
 
 - `src/` — React 19 / TypeScript frontend (`components/iosSettings/`, `lib/adaptive/`, `lib/native*.ts`, `lib/ios*.ts`, `store/`).
