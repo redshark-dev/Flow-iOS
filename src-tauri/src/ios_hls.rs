@@ -199,6 +199,7 @@ pub async fn native_codec_playlist(
     audio_tracks: Vec<AudioTrack>,
     manager: State<'_, StreamingManager>,
 ) -> Result<Option<String>, String> {
+    manager.ensure_alive().await;
     let videos: Vec<&StreamVariant> = variants.iter().filter(|v| is_servable(v)).collect();
     Ok(serve_master(&manager, &videos, &audio_tracks).await)
 }

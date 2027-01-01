@@ -560,6 +560,12 @@ extern "C-unwind" fn protected_data_available(_observer: &AnyObject, _selector: 
     read_sync_keys_again();
 }
 
+/// The app is returning to the foreground: wake the local media proxy before the user taps Play so
+/// any listening socket iOS reclaimed while suspended is rebound immediately.
+extern "C-unwind" fn app_will_enter_foreground(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    crate::streaming::proxy::wake_all_listeners();
+}
+
 /// The app is the active one again.
 extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
     crate::ios_player::bring_picture_back();
@@ -567,6 +573,7 @@ extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel
     read_sync_keys_again();
     if WAS_AWAY.swap(false, Ordering::AcqRel) {
         crate::ios_player::return_from_pip();
+        crate::streaming::proxy::wake_all_listeners();
         crate::ios_bonjour::resume();
         crate::ios_refresh::returned();
         if let Some(app) = AUTO_PIP_APP.get() {
@@ -595,6 +602,10 @@ fn register_lifecycle_observer() {
                 app_did_enter_background as extern "C-unwind" fn(_, _, _),
             );
             builder.add_method(
+                sel!(flowAppWillEnterForeground:),
+                app_will_enter_foreground as extern "C-unwind" fn(_, _, _),
+            );
+            builder.add_method(
                 sel!(flowAppDidBecomeActive:),
                 app_did_become_active as extern "C-unwind" fn(_, _, _),
             );
@@ -613,6 +624,7 @@ fn register_lifecycle_observer() {
             for (name, selector) in [
                 (c"UIApplicationWillResignActiveNotification", sel!(flowAppWillResignActive:)),
                 (c"UIApplicationDidEnterBackgroundNotification", sel!(flowAppDidEnterBackground:)),
+                (c"UIApplicationWillEnterForegroundNotification", sel!(flowAppWillEnterForeground:)),
                 (c"UIApplicationDidBecomeActiveNotification", sel!(flowAppDidBecomeActive:)),
                 (c"UIApplicationProtectedDataDidBecomeAvailable", sel!(flowProtectedDataAvailable:)),
             ] {

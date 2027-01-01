@@ -1,10 +1,12 @@
 use futures_util::StreamExt;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{Notify, watch};
 use tracing::{debug, error, info, warn};
 
 use super::fill_ahead::{self, FillAhead};
@@ -50,12 +52,77 @@ pub struct ProxyListeners {
     pub images: std::net::TcpListener,
 }
 
+struct ProxyHealth {
+    instance_id: String,
+    wake_tx: watch::Sender<u64>,
+    servers: Mutex<Vec<Arc<AtomicU64>>>,
+    done_notify: Notify,
+    last_verified: Mutex<Option<(Instant, u64)>>,
+}
+
+impl ProxyHealth {
+    fn new() -> Self {
+        Self {
+            instance_id: uuid::Uuid::new_v4().to_string(),
+            wake_tx: watch::channel(0).0,
+            servers: Mutex::new(Vec::new()),
+            done_notify: Notify::new(),
+            last_verified: Mutex::new(None),
+        }
+    }
+
+    fn register_server(self: &Arc<Self>) -> ServerHealthGuard {
+        let completed = Arc::new(AtomicU64::new(*self.wake_tx.borrow()));
+        self.servers.lock().unwrap().push(Arc::clone(&completed));
+        ServerHealthGuard { health: Arc::clone(self), completed }
+    }
+
+    fn all_servers_reached(&self, target: u64) -> bool {
+        self.servers.lock().unwrap().iter().all(|s| s.load(Ordering::Acquire) >= target)
+    }
+}
+
+struct ServerHealthGuard {
+    health: Arc<ProxyHealth>,
+    completed: Arc<AtomicU64>,
+}
+
+impl ServerHealthGuard {
+    fn mark_done(&self, epoch: u64) {
+        self.completed.store(epoch, Ordering::Release);
+        self.health.done_notify.notify_waiters();
+    }
+}
+
+impl Drop for ServerHealthGuard {
+    fn drop(&mut self) {
+        self.health.servers.lock().unwrap().retain(|s| !Arc::ptr_eq(s, &self.completed));
+        self.health.done_notify.notify_waiters();
+    }
+}
+
+static GLOBAL_PROXY_WAKE: OnceLock<watch::Sender<u64>> = OnceLock::new();
+fn global_wake_channel() -> &'static watch::Sender<u64> {
+    GLOBAL_PROXY_WAKE.get_or_init(|| watch::channel(0).0)
+}
+
+/// Wakes every running local proxy server to verify and rebind listening sockets reclaimed by iOS.
+pub fn wake_all_listeners() {
+    global_wake_channel().send_modify(|n| *n = n.wrapping_add(1));
+}
+
+const HEALTH_PROBE_PATH: &str = "/__flow_proxy_health";
+const HEALTH_PROBE_TIMEOUT: Duration = Duration::from_millis(500);
+const ENSURE_ALIVE_TIMEOUT: Duration = Duration::from_millis(1500);
+const ENSURE_ALIVE_COOLDOWN: Duration = Duration::from_secs(1);
+
 #[derive(Clone)]
 pub struct StreamingManager {
     sessions: Arc<Mutex<HashMap<String, StreamSession>>>,
     response_cache: Arc<Mutex<HashMap<String, Arc<CachedResponse>>>>,
-    port: u16,
-    image_port: u16,
+    port: Arc<AtomicU16>,
+    image_port: Arc<AtomicU16>,
+    health: Arc<ProxyHealth>,
     sabr: SabrSessionManager,
     swapper: Arc<RefusedStreamSwapper>,
     fill_ahead: Arc<FillAhead>,
@@ -164,8 +231,11 @@ impl StreamingManager {
         let manager = Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             response_cache: Arc::new(Mutex::new(HashMap::new())),
-            port: listeners.media.local_addr().unwrap().port(),
-            image_port: listeners.images.local_addr().unwrap().port(),
+            port: Arc::new(AtomicU16::new(listeners.media.local_addr().unwrap().port())),
+            image_port: Arc::new(AtomicU16::new(
+                listeners.images.local_addr().unwrap().port(),
+            )),
+            health: Arc::new(ProxyHealth::new()),
             sabr: SabrSessionManager::new(),
             swapper: Arc::new(RefusedStreamSwapper::default()),
             fill_ahead: Arc::default(),
@@ -176,14 +246,55 @@ impl StreamingManager {
     }
 
     pub fn get_port(&self) -> u16 {
-        self.port
+        self.port.load(Ordering::Acquire)
     }
 
     /// The port artwork is served from. The web view allows only a handful of open
     /// connections per host and port, so images on the media port could fill
     /// them all and leave a song's request queued behind slow thumbnails.
     pub fn get_image_port(&self) -> u16 {
-        self.image_port
+        self.image_port.load(Ordering::Acquire)
+    }
+
+    fn port_slot_for(&self, bound_port: u16) -> Arc<AtomicU16> {
+        if bound_port == self.port.load(Ordering::Acquire) {
+            Arc::clone(&self.port)
+        } else if bound_port == self.image_port.load(Ordering::Acquire) {
+            Arc::clone(&self.image_port)
+        } else {
+            Arc::new(AtomicU16::new(bound_port))
+        }
+    }
+
+    /// Verifies that this manager's local proxy listeners accept connections and rebinds any dead socket.
+    pub async fn ensure_alive(&self) {
+        if self.health.servers.lock().unwrap().is_empty() {
+            return;
+        }
+        let global_gen = *global_wake_channel().borrow();
+        if let Some((at, seen)) = *self.health.last_verified.lock().unwrap()
+            && seen == global_gen
+            && at.elapsed() < ENSURE_ALIVE_COOLDOWN
+        {
+            return;
+        }
+        let mut target_epoch = 0u64;
+        self.health.wake_tx.send_modify(|epoch| {
+            *epoch = epoch.wrapping_add(1);
+            target_epoch = *epoch;
+        });
+        let wait = async {
+            loop {
+                let notified = self.health.done_notify.notified();
+                if self.health.all_servers_reached(target_epoch) {
+                    break;
+                }
+                notified.await;
+            }
+        };
+        if tokio::time::timeout(ENSURE_ALIVE_TIMEOUT, wait).await.is_ok() {
+            *self.health.last_verified.lock().unwrap() = Some((Instant::now(), global_gen));
+        }
     }
 
     pub fn sabr(&self) -> &SabrSessionManager {
@@ -479,9 +590,12 @@ fn upstream_failure_reason(failure: NetworkFailure) -> &'static str {
     }
 }
 
-async fn write_options(socket: &mut TcpStream) -> std::io::Result<()> {
+async fn write_options(socket: &mut TcpStream, proxy_marker: Option<&str>) -> std::io::Result<()> {
+    let marker = proxy_marker
+        .map(|id| format!("X-Flow-Proxy: {id}\r\n"))
+        .unwrap_or_default();
     let headers = format!(
-        "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n{CORS_HEADERS}Access-Control-Max-Age: 600\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n{marker}{CORS_HEADERS}Access-Control-Max-Age: 600\r\nConnection: close\r\n\r\n"
     );
     socket.write_all(headers.as_bytes()).await
 }
@@ -593,39 +707,207 @@ pub async fn keep_tidy(manager: StreamingManager) {
     }
 }
 
-pub async fn start_proxy_server(manager: StreamingManager, std_listener: std::net::TcpListener) {
-    std_listener
-        .set_nonblocking(true)
-        .expect("Failed to set nonblocking");
-    let listener = TcpListener::from_std(std_listener).expect("Failed to convert TcpListener");
-
-    info!(
-        "Starting local media proxy on {}",
-        listener
-            .local_addr()
-            .map_or_else(|_| "an unknown port".to_string(), |addr| addr.to_string())
-    );
-    let client = crate::api::app_proxy::with_app_network(reqwest::Client::builder())
-        .connect_timeout(std::time::Duration::from_secs(10))
+fn build_proxy_client() -> reqwest::Client {
+    crate::api::app_proxy::with_app_network(reqwest::Client::builder())
+        .connect_timeout(Duration::from_secs(10))
         .no_gzip()
         .no_brotli()
         .no_deflate()
         .build()
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn spawn_connection(socket: TcpStream, manager: &StreamingManager, client: &reqwest::Client) {
+    let mgr = manager.clone();
+    let clt = client.clone();
+    tokio::spawn(async move {
+        if let Err(e) = handle_connection(socket, mgr, clt).await {
+            debug!("Streaming connection closed: {:?}", e);
+        }
+    });
+}
+
+fn is_transient_accept_error(err: &std::io::Error) -> bool {
+    matches!(
+        err.kind(),
+        std::io::ErrorKind::WouldBlock
+            | std::io::ErrorKind::Interrupted
+            | std::io::ErrorKind::ConnectionReset
+    )
+}
+
+/// Probes `listener` end-to-end on `port` with our `instance_id` marker while still dispatching
+/// any concurrent real requests so healthy listeners suffer zero downtime.
+async fn probe_listener(
+    listener: &TcpListener,
+    port: u16,
+    manager: &StreamingManager,
+    client: &reqwest::Client,
+) -> bool {
+    if port == 0 {
+        return false;
+    }
+    let marker = format!("X-Flow-Proxy: {}", manager.health.instance_id);
+    let mut probe = tokio::spawn(async move {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).await.ok()?;
+        let req = format!("OPTIONS {HEALTH_PROBE_PATH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+        s.write_all(req.as_bytes()).await.ok()?;
+        let mut resp = Vec::with_capacity(512);
+        let mut buf = [0u8; 512];
+        while resp.len() < 2048 {
+            let n = s.read(&mut buf).await.ok()?;
+            if n == 0 { break; }
+            resp.extend_from_slice(&buf[..n]);
+        }
+        let text = String::from_utf8_lossy(&resp);
+        Some(text.starts_with("HTTP/1.1 204") && text.contains(&marker))
+    });
+    let deadline = tokio::time::Instant::now() + HEALTH_PROBE_TIMEOUT;
+    loop {
+        let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if rem.is_zero() {
+            probe.abort();
+            return false;
+        }
+        tokio::select! {
+            res = &mut probe => return matches!(res, Ok(Some(true))),
+            acc = tokio::time::timeout(rem, listener.accept()) => match acc {
+                Ok(Ok((socket, _))) => spawn_connection(socket, manager, client),
+                _ => { probe.abort(); return false; }
+            }
+        }
+    }
+}
+
+/// Rebinds a dead proxy listener: tries `preferred_port` first to keep existing AVPlayer/HLS URLs
+/// valid, then falls back to an ephemeral loopback port and updates `port_slot`.
+async fn rebind_listener(port_slot: &AtomicU16, preferred_port: u16) -> TcpListener {
+    for attempt in 0..4u64 {
+        if preferred_port != 0
+            && let Ok(listener) = TcpListener::bind(("127.0.0.1", preferred_port)).await
+        {
+            info!(port = preferred_port, "Rebound local media proxy on original port");
+            port_slot.store(preferred_port, Ordering::Release);
+            return listener;
+        }
+        if attempt < 3 {
+            tokio::time::sleep(Duration::from_millis(25 * (attempt + 1))).await;
+        }
+    }
+    loop {
+        match TcpListener::bind("127.0.0.1:0").await {
+            Ok(listener) => {
+                let new_port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
+                warn!(old_port = preferred_port, new_port, "Rebound local media proxy on new port");
+                port_slot.store(new_port, Ordering::Release);
+                return listener;
+            }
+            Err(err) => {
+                error!("Failed to rebind local media proxy on any port: {err:?}");
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        }
+    }
+}
+
+async fn check_and_recover(
+    listener: &mut Option<TcpListener>,
+    port_slot: &AtomicU16,
+    current_port: &mut u16,
+    manager: &StreamingManager,
+    client: &mut reqwest::Client,
+) {
+    let alive = match listener.as_ref() {
+        Some(active) => probe_listener(active, *current_port, manager, client).await,
+        None => false,
+    };
+    if !alive {
+        warn!(port = *current_port, "Local media proxy listener unresponsive; rebinding");
+        listener.take();
+        *listener = Some(rebind_listener(port_slot, *current_port).await);
+        *current_port = port_slot.load(Ordering::Acquire);
+    }
+    *client = build_proxy_client();
+}
+
+pub async fn start_proxy_server(manager: StreamingManager, std_listener: std::net::TcpListener) {
+    std_listener
+        .set_nonblocking(true)
+        .expect("Failed to set nonblocking");
+    let initial = TcpListener::from_std(std_listener).expect("Failed to convert TcpListener");
+    let mut current_port = initial.local_addr().map(|addr| addr.port()).unwrap_or(0);
+    let port_slot = manager.port_slot_for(current_port);
+    let guard = manager.health.register_server();
+    let mut wake_rx = manager.health.wake_tx.subscribe();
+    wake_rx.borrow_and_update();
+    let mut global_wake_rx = global_wake_channel().subscribe();
+    global_wake_rx.borrow_and_update();
+
+    info!(
+        "Starting local media proxy on {}",
+        initial
+            .local_addr()
+            .map_or_else(|_| "an unknown port".to_string(), |addr| addr.to_string())
+    );
+    let mut listener = Some(initial);
+    let mut client = build_proxy_client();
+    let mut consecutive_accept_errors: u32 = 0;
 
     loop {
-        match listener.accept().await {
-            Ok((socket, _)) => {
-                let mgr = manager.clone();
-                let clt = client.clone();
-                tokio::spawn(async move {
-                    if let Err(e) = handle_connection(socket, mgr, clt).await {
-                        debug!("Streaming connection closed: {:?}", e);
+        let Some(active) = listener.as_ref() else {
+            listener = Some(rebind_listener(&port_slot, current_port).await);
+            current_port = port_slot.load(Ordering::Acquire);
+            client = build_proxy_client();
+            consecutive_accept_errors = 0;
+            continue;
+        };
+
+        tokio::select! {
+            accept_result = active.accept() => {
+                match accept_result {
+                    Ok((socket, _)) => {
+                        consecutive_accept_errors = 0;
+                        spawn_connection(socket, &manager, &client);
                     }
-                });
+                    Err(e) => {
+                        if is_transient_accept_error(&e) {
+                            warn!("Proxy server transient accept error: {:?}", e);
+                            tokio::time::sleep(Duration::from_millis(25)).await;
+                            continue;
+                        }
+                        consecutive_accept_errors = consecutive_accept_errors.saturating_add(1);
+                        let needs_rebind = consecutive_accept_errors >= 2
+                            || e.kind() != std::io::ErrorKind::ConnectionAborted
+                            || !probe_listener(active, current_port, &manager, &client).await;
+                        if needs_rebind {
+                            error!(
+                                port = current_port,
+                                "Proxy server accept failed; rebinding listener: {:?}",
+                                e
+                            );
+                            listener.take();
+                            listener = Some(rebind_listener(&port_slot, current_port).await);
+                            current_port = port_slot.load(Ordering::Acquire);
+                            client = build_proxy_client();
+                            consecutive_accept_errors = 0;
+                        }
+                    }
+                }
             }
-            Err(e) => {
-                error!("Proxy server accept failed: {:?}", e);
+            res = wake_rx.changed() => {
+                if res.is_err() {
+                    break;
+                }
+                let epoch = *wake_rx.borrow_and_update();
+                check_and_recover(&mut listener, &port_slot, &mut current_port, &manager, &mut client).await;
+                guard.mark_done(epoch);
+            }
+            res = global_wake_rx.changed() => {
+                if res.is_err() {
+                    break;
+                }
+                global_wake_rx.borrow_and_update();
+                check_and_recover(&mut listener, &port_slot, &mut current_port, &manager, &mut client).await;
             }
         }
     }
@@ -643,7 +925,11 @@ async fn handle_connection(
 
     let method = head.method.to_ascii_uppercase();
     if method == "OPTIONS" {
-        return write_options(&mut socket).await;
+        let marker = head
+            .target
+            .starts_with(HEALTH_PROBE_PATH)
+            .then_some(manager.health.instance_id.as_str());
+        return write_options(&mut socket, marker).await;
     }
     // POST is permitted for the in-page extraction sink (`/ytresult`); media
     // routes ignore the body and behave as GET.
@@ -2186,5 +2472,94 @@ mod local_session_tests {
         assert!(manager.get_session("a").is_none());
         assert!(manager.get_session("b").is_some());
         assert!(manager.get_session("c").is_some());
+    }
+}
+
+#[cfg(test)]
+mod listener_recovery_tests {
+    use super::{
+        StreamingManager, build_proxy_client, check_and_recover, probe_listener, rebind_listener,
+        start_proxy_server,
+    };
+    use std::sync::atomic::{AtomicU16, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    async fn http_get(port: u16, path: &str) -> String {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        s.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).await.unwrap();
+        resp
+    }
+
+    #[tokio::test]
+    async fn healthy_listener_passes_ensure_alive_and_keeps_original_port() {
+        let (manager, listeners) = StreamingManager::new();
+        let port = manager.get_port();
+        manager.register_inline_session("hls".into(), b"#EXTM3U\n".to_vec(), "application/vnd.apple.mpegurl".into());
+        let server = tokio::spawn(start_proxy_server(manager.clone(), listeners.media));
+        manager.ensure_alive().await;
+        assert_eq!(manager.get_port(), port);
+        let body = http_get(port, "/stream/hls").await;
+        assert!(body.starts_with("HTTP/1.1 200 OK") && body.ends_with("#EXTM3U\n"), "{body}");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn rebind_listener_reclaims_original_or_falls_back_when_occupied() {
+        let initial = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = initial.local_addr().unwrap().port();
+        drop(initial);
+        let slot = AtomicU16::new(port);
+        let rebound = rebind_listener(&slot, port).await;
+        assert_eq!(rebound.local_addr().unwrap().port(), port);
+        assert_eq!(slot.load(Ordering::Acquire), port);
+
+        // Hold `rebound` so `port` is occupied and verify fallback to a fresh port.
+        let fallback = rebind_listener(&slot, port).await;
+        let new_port = fallback.local_addr().unwrap().port();
+        assert_ne!(new_port, port);
+        assert_eq!(slot.load(Ordering::Acquire), new_port);
+        drop(rebound);
+    }
+
+    #[tokio::test]
+    async fn probe_rejects_foreign_server_and_check_recovers_dropped_listener() {
+        let foreign = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let foreign_port = foreign.local_addr().unwrap().port();
+        let foreign_task = tokio::spawn(async move {
+            if let Ok((mut s, _)) = foreign.accept().await {
+                let mut buf = [0u8; 256];
+                let _ = s.read(&mut buf).await;
+                let _ = s.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+            }
+        });
+        let (manager, listeners) = StreamingManager::new();
+        let original_port = manager.get_port();
+        manager.register_inline_session("resumed".into(), b"ok".to_vec(), "text/plain".into());
+        listeners.media.set_nonblocking(true).unwrap();
+        let own = TcpListener::from_std(listeners.media).unwrap();
+        let mut client = build_proxy_client();
+        assert!(!probe_listener(&own, foreign_port, &manager, &client).await);
+        foreign_task.abort();
+
+        drop(own);
+        let mut active: Option<TcpListener> = None;
+        let mut current_port = original_port;
+        let slot = manager.port_slot_for(original_port);
+        check_and_recover(&mut active, &slot, &mut current_port, &manager, &mut client).await;
+        assert_eq!(current_port, original_port);
+        let rebound = active.expect("listener rebound");
+        let serve = tokio::spawn({
+            let (m, c) = (manager.clone(), client.clone());
+            async move {
+                let (s, _) = rebound.accept().await.unwrap();
+                super::handle_connection(s, m, c).await.unwrap();
+            }
+        });
+        let body = http_get(current_port, "/stream/resumed").await;
+        serve.await.unwrap();
+        assert!(body.starts_with("HTTP/1.1 200 OK") && body.ends_with("ok"), "{body}");
     }
 }

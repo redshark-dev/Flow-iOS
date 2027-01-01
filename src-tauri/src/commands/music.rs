@@ -438,6 +438,8 @@ pub async fn get_music_stream(
         .await
         .map_err(ErrorResponse::from)?;
 
+    streaming_manager.ensure_alive().await;
+
     // Register the upstream audio URL with the shared proxy and rewrite to a
     // loopback URL — identical mechanism to the video `get_stream_info`.
     let token = uuid::Uuid::new_v4().to_string();

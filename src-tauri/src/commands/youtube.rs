@@ -623,6 +623,7 @@ pub async fn get_stream_info(
         .unwrap_or_default()
         .to_string();
     let dynamic_user_agent = stream_user_agent(&stream_info);
+    streaming_manager.ensure_alive().await;
     let proxy_port = streaming_manager.get_port();
 
     if let Some(manifest_url) = stream_info
