@@ -1561,16 +1561,7 @@ replace_optional(
     "YouTube-style compact vertical video rows on mobile HistoryDateGroup",
 )
 
-# 7i. YouTube-iOS-style Channel header & sticky tabs:
-#     - `<main>` starts flush below `--ios-topbar-height` (via `PageWrapper.tsx` above), so the
-#       top band stays solid `bg-background` and scrolling videos never peek above the tab strip.
-#     - On mobile, the channel search button moves up into `ChannelHero`'s action button row
-#       (beside Subscribe, Note, and Share) and toggles an inline search bar in `ChannelTabs`.
-#     - Mobile `ChannelTabs` gives full horizontal width to the tabs with hidden scrollbars
-#       (`[scrollbar-width:none] [&::-webkit-scrollbar]:hidden`), a flush bottom active indicator,
-#       dynamic edge fades when scrollable, and smooth scroll-into-view on selection.
-#     - `ChannelHero` uses compact phone proportions for banner, avatar, title, spacing, and
-#       clean 2-line description clamping.
+# 7i. YouTube-iOS-style Channel header & sticky tabs: hero-row channel search, scrollbar-free tabs, compact hero.
 replace_optional(
     "src/pages/Channel.tsx",
     "  const [aboutOpen, setAboutOpen] = useState(() => aboutInState(location.state));\n",
@@ -1589,68 +1580,23 @@ replace_optional(
 )
 replace_optional(
     "src/pages/Channel.tsx",
-    "  const openTab = useCallback((tab: ChannelTab) => {\n"
-    '    setSearchQuery("");\n'
-    '    setActiveSearch("");\n',
-    "  const openTab = useCallback((tab: ChannelTab) => {\n"
-    '    setSearchQuery("");\n'
-    '    setActiveSearch("");\n'
-    "    setChannelSearchOpen(false);\n",
-    "close mobile channel search when switching tabs",
+    '    setSearchQuery("");\n    setActiveSearch("");\n',
+    '    setSearchQuery("");\n    setActiveSearch("");\n    setChannelSearchOpen(false);\n',
+    "close mobile channel search on tab switch and clear",
 )
 replace_optional(
     "src/pages/Channel.tsx",
-    "  const clearSearch = () => {\n"
-    '    setSearchQuery("");\n'
-    '    setActiveSearch("");\n'
-    "  };\n",
-    "  const clearSearch = () => {\n"
-    '    setSearchQuery("");\n'
-    '    setActiveSearch("");\n'
-    "    setChannelSearchOpen(false);\n"
-    "  };\n",
-    "close mobile channel search on clear",
-)
-replace_optional(
-    "src/pages/Channel.tsx",
-    "      <ChannelHero channelInfo={details} onOpenAbout={details.aboutToken ? () => setAboutOpen(true) : undefined} />\n"
-    "      <AiChannelNotice channel={details} />\n"
-    "\n"
-    "      <ChannelTabs\n"
-    "        tabs={tabs}\n"
-    "        activeKind={activeSearch ? null : view.kind}\n"
-    "        onTabChange={openTab}\n"
-    "        searchQuery={searchQuery}\n"
-    "        onSearchQueryChange={setSearchQuery}\n"
-    "        onSearchSubmit={submitSearch}\n"
-    "        onSearchClear={clearSearch}\n"
-    "      />\n",
-    "      <ChannelHero\n"
-    "        channelInfo={details}\n"
-    "        onOpenAbout={details.aboutToken ? () => setAboutOpen(true) : undefined}\n"
+    "      <ChannelHero channelInfo={details} onOpenAbout={details.aboutToken ? () => setAboutOpen(true) : undefined} />\n",
+    "      <ChannelHero channelInfo={details} onOpenAbout={details.aboutToken ? () => setAboutOpen(true) : undefined}\n"
     "        searchOpen={channelSearchOpen || Boolean(activeSearch)}\n"
-    "        onToggleSearch={() => {\n"
-    "          if (channelSearchOpen || activeSearch) {\n"
-    "            clearSearch();\n"
-    "          } else {\n"
-    "            setChannelSearchOpen(true);\n"
-    "          }\n"
-    "        }}\n"
-    "      />\n"
-    "      <AiChannelNotice channel={details} />\n"
-    "\n"
-    "      <ChannelTabs\n"
-    "        tabs={tabs}\n"
-    "        activeKind={activeSearch ? null : view.kind}\n"
-    "        onTabChange={openTab}\n"
-    "        searchQuery={searchQuery}\n"
-    "        onSearchQueryChange={setSearchQuery}\n"
-    "        onSearchSubmit={submitSearch}\n"
-    "        onSearchClear={clearSearch}\n"
-    "        searchOpen={channelSearchOpen}\n"
-    "        onSearchOpenChange={setChannelSearchOpen}\n"
-    "      />\n",
-    "wire hero channel search toggle to ChannelTabs",
+    "        onToggleSearch={() => (channelSearchOpen || activeSearch ? clearSearch() : setChannelSearchOpen(true))} />\n",
+    "wire hero channel search toggle in Channel page",
+)
+replace_optional(
+    "src/pages/Channel.tsx",
+    "        onSearchClear={clearSearch}\n      />\n",
+    "        onSearchClear={clearSearch}\n        searchOpen={channelSearchOpen}\n        onSearchOpenChange={setChannelSearchOpen}\n      />\n",
+    "pass mobile searchOpen state to ChannelTabs",
 )
 replace_optional(
     "src/components/channel/ChannelTabs.tsx",
