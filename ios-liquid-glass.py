@@ -1583,6 +1583,7 @@ replace_optional(
     '    setSearchQuery("");\n    setActiveSearch("");\n',
     '    setSearchQuery("");\n    setActiveSearch("");\n    setChannelSearchOpen(false);\n',
     "close mobile channel search on tab switch and clear",
+    count=2,
 )
 replace_optional(
     "src/pages/Channel.tsx",
