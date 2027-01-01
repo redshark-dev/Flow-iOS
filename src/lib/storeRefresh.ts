@@ -69,6 +69,7 @@ const RELOAD_BY_SETTING_KEY: Record<string, () => Promise<void> | void> = {
   subscriptions: () => useSubscriptionStore.getState().loadSubscriptions(),
   subscription_groups: () => useSubscriptionStore.getState().loadSubscriptionGroups(),
   subscription_notifications: () => useNotificationStore.getState().loadChannelPreferences(),
+  subscription_notification_rules: () => useNotificationStore.getState().loadChannelPreferences(),
   feed_actions_state_v1: () => {
     useFeedActionsStore.setState({ loaded: false });
     return useFeedActionsStore.getState().load();

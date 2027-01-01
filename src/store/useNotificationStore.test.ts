@@ -18,7 +18,7 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock("../lib/api/db", () => dbMocks);
 vi.mock("../lib/api/notifications", () => apiMocks);
 
-const { useNotificationStore } = await import("./useNotificationStore");
+const { useNotificationStore, resolveChannelNotification } = await import("./useNotificationStore");
 
 const makeNote = (id: number, overrides: Partial<NotificationRecord> = {}): NotificationRecord => ({
   id,
@@ -45,6 +45,7 @@ describe("useNotificationStore", () => {
       loading: false,
       loaded: false,
       channelNotifications: {},
+      channelRules: {},
       channelPrefsLoaded: false,
     });
   });
@@ -131,5 +132,28 @@ describe("useNotificationStore", () => {
     expect(useNotificationStore.getState().isChannelNotificationEnabled("channel:UC123")).toBe(true);
     expect(dbMocks.setSetting).toHaveBeenLastCalledWith("subscription_notifications", JSON.stringify({}));
     errSpy.mockRestore();
+  });
+
+  it("supports opt-in channel defaults, per-channel Shorts/delivery rules, and bulk updates", async () => {
+    dbMocks.setSetting.mockResolvedValue(undefined);
+    expect(useNotificationStore.getState().isChannelNotificationEnabled("UC1", false)).toBe(false);
+    await useNotificationStore.getState().setChannelNotification("channel:UC1", true, false);
+    expect(useNotificationStore.getState().isChannelNotificationEnabled("UC1", false)).toBe(true);
+    expect(dbMocks.setSetting).toHaveBeenLastCalledWith("subscription_notifications", JSON.stringify({ UC1: true }));
+
+    await useNotificationStore.getState().setChannelRule("channel:UC1", { shorts: true, system: false });
+    expect(dbMocks.setSetting).toHaveBeenLastCalledWith("subscription_notification_rules", JSON.stringify({ UC1: { shorts: true, system: false } }));
+    const resolved = resolveChannelNotification(
+      "UC1",
+      useNotificationStore.getState().channelNotifications,
+      useNotificationStore.getState().channelRules,
+      { defaultAll: false, shorts: false, inApp: true, system: true },
+    );
+    expect(resolved).toMatchObject({ enabled: true, shorts: true, inApp: true, system: false });
+
+    await useNotificationStore.getState().setChannelRule("UC1", { shorts: undefined, system: undefined });
+    expect(dbMocks.setSetting).toHaveBeenLastCalledWith("subscription_notification_rules", JSON.stringify({}));
+    await useNotificationStore.getState().setAllChannelNotifications(["UC1", "UC2"], false, true);
+    expect(useNotificationStore.getState().channelNotifications).toEqual({ UC1: false, UC2: false });
   });
 });

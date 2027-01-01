@@ -15,10 +15,11 @@ use crate::scrobble::credentials::{self, ProfileScoped};
 use crate::security::keychain::Keychain;
 
 /// Library rows a new profile can take: channels and groups (contract part SUBSCRIPTIONS).
-const SUBSCRIPTION_KEYS: [&str; 3] = [
+const SUBSCRIPTION_KEYS: [&str; 4] = [
     "subscriptions",
     "subscription_groups",
     "subscription_notifications",
+    "subscription_notification_rules",
 ];
 
 /// Both engines with blocked and preferred topics, channels and artists (part RECOMMENDATIONS).
