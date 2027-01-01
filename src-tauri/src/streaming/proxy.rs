@@ -88,8 +88,8 @@ struct ServerHealthGuard {
 }
 
 impl ServerHealthGuard {
-    fn mark_done(&self, gen: u64) {
-        self.completed.store(gen, Ordering::Release);
+    fn mark_done(&self, epoch: u64) {
+        self.completed.store(epoch, Ordering::Release);
         self.health.done_notify.notify_waiters();
     }
 }
@@ -278,15 +278,15 @@ impl StreamingManager {
         {
             return;
         }
-        let mut target_gen = 0u64;
-        self.health.wake_tx.send_modify(|gen| {
-            *gen = gen.wrapping_add(1);
-            target_gen = *gen;
+        let mut target_epoch = 0u64;
+        self.health.wake_tx.send_modify(|epoch| {
+            *epoch = epoch.wrapping_add(1);
+            target_epoch = *epoch;
         });
         let wait = async {
             loop {
                 let notified = self.health.done_notify.notified();
-                if self.health.all_servers_reached(target_gen) {
+                if self.health.all_servers_reached(target_epoch) {
                     break;
                 }
                 notified.await;
@@ -898,9 +898,9 @@ pub async fn start_proxy_server(manager: StreamingManager, std_listener: std::ne
                 if res.is_err() {
                     break;
                 }
-                let gen = *wake_rx.borrow_and_update();
+                let epoch = *wake_rx.borrow_and_update();
                 check_and_recover(&mut listener, &port_slot, &mut current_port, &manager, &mut client).await;
-                guard.mark_done(gen);
+                guard.mark_done(epoch);
             }
             res = global_wake_rx.changed() => {
                 if res.is_err() {

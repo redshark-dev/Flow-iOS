@@ -1903,9 +1903,10 @@ pub async fn native_player_state() -> Result<Option<PlayerState>, String> {
 #[tauri::command]
 pub async fn native_player_play(
     streaming: tauri::State<'_, crate::streaming::proxy::StreamingManager>,
-) {
+) -> Result<(), String> {
     streaming.ensure_alive().await;
     run_on_main(play_on_main);
+    Ok(())
 }
 
 #[tauri::command]
