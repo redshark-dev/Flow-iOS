@@ -86,10 +86,13 @@ replace(
 )
 replace(
     SERVICE,
-    "    if targets.is_empty() {\n        return Ok(0);\n    }\n",
-    "    if targets.is_empty() {\n        return Ok(0);\n    }\n"
+    "    let any_system_target = targets.iter().any(|(_, _, delivery)| delivery.system);\n"
+    "    let _ = any_system_target;\n",
+    "    let any_system_target = targets.iter().any(|(_, _, delivery)| delivery.system);\n"
     '    #[cfg(target_os = "ios")]\n'
-    "    crate::ios_notifications::ask_permission();\n",
+    "    if any_system_target {\n"
+    "        crate::ios_notifications::ask_permission();\n"
+    "    }\n",
 )
 
 # 2b. The check in the background: one at a time, told channel by channel, as iOS can stop it any moment.
@@ -105,15 +108,15 @@ replace(
 )
 replace(
     SERVICE,
-    "    let mut pending: Vec<PendingNotification> = Vec::new();\n    let mut seen = HashSet::new();\n",
-    "    let mut pending: Vec<PendingNotification> = Vec::new();\n    let mut delivered = 0;\n    let mut seen = HashSet::new();\n",
+    "    let mut pending: Vec<TargetedNotification> = Vec::new();\n    let mut seen: HashMap<String, Option<usize>> = HashMap::new();\n",
+    "    let mut pending: Vec<TargetedNotification> = Vec::new();\n    let mut delivered = 0;\n    let mut seen: HashMap<String, Option<usize>> = HashMap::new();\n",
 )
 replace(
     SERVICE,
     '                Err(error) => tracing::warn!(%error, "Subscription channel check failed"),\n            }\n        }\n    }\n\n'
-    "    deliver(app, pool, &pending).await\n}\n",
+    "    deliver_targeted(app, pool, &pending).await\n}\n",
     '                Err(error) => tracing::warn!(%error, "Subscription channel check failed"),\n            }\n        }\n'
-    "        delivered += deliver(app, pool, &pending).await?;\n        pending.clear();\n    }\n\n"
+    "        delivered += deliver_targeted(app, pool, &pending).await?;\n        pending.clear();\n        for slot in seen.values_mut() {\n            *slot = None;\n        }\n    }\n\n"
     "    Ok(delivered)\n}\n",
 )
 

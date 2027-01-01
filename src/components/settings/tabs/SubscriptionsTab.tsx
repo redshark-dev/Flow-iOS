@@ -23,6 +23,9 @@ export function SubscriptionsTab() {
   const [sidebarGroups, setSidebarGroups] = useBoolPref(SETTINGS.SUBS_SIDEBAR_GROUPS, false);
   const groupsOff = !showsGroups(useOrganizeMode());
   const [notificationsEnabled, setNotificationsEnabled] = useBoolPref(SETTINGS.NOTIFICATIONS_ENABLED, true);
+  const [notifInApp, setNotifInApp] = useBoolPref(SETTINGS.NOTIF_IN_APP_ENABLED, true);
+  const [notifSystem, setNotifSystem] = useBoolPref(SETTINGS.NOTIF_SYSTEM_ENABLED, true);
+  const [notifChannelDefault, setNotifChannelDefault] = usePreference(SETTINGS.NOTIF_CHANNEL_DEFAULT, 'all');
   const [notifShorts, setNotifShorts] = useBoolPref(SETTINGS.NOTIF_SHORTS_ENABLED, true);
   const [notificationInterval, setNotificationInterval] = usePreference(SETTINGS.NOTIFICATION_CHECK_INTERVAL, '360');
 
@@ -55,6 +58,23 @@ export function SubscriptionsTab() {
       <SettingsGroup title={getString('settings_group_notifications')}>
         <SettingItem title={getString('settings_notifications_enabled')} description={getString('settings_notifications_enabled_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.NOTIFICATIONS_ENABLED)}>
           <ToggleSwitch checked={notificationsEnabled} onChange={setNotificationsEnabled} disabled={isSettingDisabledUntilWired(SETTINGS.NOTIFICATIONS_ENABLED)} />
+        </SettingItem>
+        <SettingItem title={getString('settings_notif_in_app')} description={getString('settings_notif_in_app_desc')} disabled={!notificationsEnabled}>
+          <ToggleSwitch checked={notifInApp} onChange={setNotifInApp} disabled={!notificationsEnabled} />
+        </SettingItem>
+        <SettingItem title={getString('settings_notif_system')} description={getString('settings_notif_system_desc')} disabled={!notificationsEnabled}>
+          <ToggleSwitch checked={notifSystem} onChange={setNotifSystem} disabled={!notificationsEnabled} />
+        </SettingItem>
+        <SettingItem title={getString('settings_notif_channel_default')} description={getString('settings_notif_channel_default_desc')} disabled={!notificationsEnabled}>
+          <Select
+            value={notifChannelDefault}
+            onChange={setNotifChannelDefault}
+            disabled={!notificationsEnabled}
+            options={[
+              { value: 'all', label: getString('settings_notif_channel_default_all') },
+              { value: 'none', label: getString('settings_notif_channel_default_none') },
+            ]}
+          />
         </SettingItem>
         <SettingItem title={getString('settings_notif_shorts')} description={getString('settings_notif_shorts_desc')} disabled={!notificationsEnabled || !shortsContent}><ToggleSwitch checked={notifShorts} onChange={setNotifShorts} disabled={!notificationsEnabled || !shortsContent} /></SettingItem>
         <SettingItem title={getString('settings_notification_interval')} description={getString('settings_notification_interval_desc')} disabled={!notificationsEnabled || isSettingDisabledUntilWired(SETTINGS.NOTIFICATION_CHECK_INTERVAL)}>

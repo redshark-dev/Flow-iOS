@@ -22,7 +22,11 @@ const MAX_NATIVE_TOASTS: usize = 8;
 
 const KEY_SUBSCRIPTIONS: &str = "subscriptions";
 const KEY_CHANNEL_NOTIFICATIONS: &str = "subscription_notifications";
+const KEY_CHANNEL_RULES: &str = "subscription_notification_rules";
+const KEY_CHANNEL_DEFAULT: &str = "notif_channel_default";
 const KEY_MASTER_ENABLED: &str = "notifications_enabled";
+const KEY_IN_APP_ENABLED: &str = "notif_in_app_enabled";
+const KEY_SYSTEM_ENABLED: &str = "notif_system_enabled";
 const KEY_INTERVAL_MINUTES: &str = "notif_check_interval_minutes";
 const KEY_SHORTS_CONTENT: &str = "shorts_content_enabled";
 const KEY_SUBSCRIPTION_SHORTS: &str = "subscription_show_shorts";
@@ -44,6 +48,37 @@ struct StoredSubscription {
     name: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ChannelRule {
+    shorts: Option<bool>,
+    in_app: Option<bool>,
+    system: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Delivery {
+    in_app: bool,
+    system: bool,
+}
+
+impl Delivery {
+    fn any(self) -> bool {
+        self.in_app || self.system
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.in_app |= other.in_app;
+        self.system |= other.system;
+    }
+}
+
+struct TargetedNotification {
+    entry: PendingNotification,
+    delivery: Delivery,
+}
+
+#[derive(Clone)]
 pub(crate) struct PendingNotification {
     pub(crate) video_id: String,
     pub(crate) title: String,
@@ -58,12 +93,19 @@ fn now_millis() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-/// Whether notifications are on at all.
+/// Whether notifications are on at all (master switch plus at least one active delivery target).
 pub(crate) async fn notifications_on(pool: &sqlx::SqlitePool) -> bool {
-    !matches!(
-        db::settings::get_setting(pool, KEY_MASTER_ENABLED).await,
-        Ok(Some(ref value)) if value == "false"
-    )
+    if !setting_is_on(pool, KEY_MASTER_ENABLED).await {
+        return false;
+    }
+    let global = global_delivery(pool).await;
+    if global.any() {
+        return true;
+    }
+    load_channel_rules(pool)
+        .await
+        .values()
+        .any(|rule| rule.in_app == Some(true) || rule.system == Some(true))
 }
 
 async fn interval_minutes(pool: &sqlx::SqlitePool) -> u64 {
@@ -88,6 +130,73 @@ async fn load_enabled_map(pool: &sqlx::SqlitePool) -> HashMap<String, bool> {
         return HashMap::new();
     };
     serde_json::from_str::<HashMap<String, bool>>(&json).unwrap_or_default()
+}
+
+async fn load_channel_rules(pool: &sqlx::SqlitePool) -> HashMap<String, ChannelRule> {
+    let Ok(Some(json)) = db::settings::get_setting(pool, KEY_CHANNEL_RULES).await else {
+        return HashMap::new();
+    };
+    serde_json::from_str::<HashMap<String, ChannelRule>>(&json).unwrap_or_default()
+}
+
+async fn channel_default_all(pool: &sqlx::SqlitePool) -> bool {
+    !matches!(
+        db::settings::get_setting(pool, KEY_CHANNEL_DEFAULT).await,
+        Ok(Some(ref value)) if value.trim() == "none"
+    )
+}
+
+async fn global_delivery(pool: &sqlx::SqlitePool) -> Delivery {
+    Delivery {
+        in_app: setting_is_on(pool, KEY_IN_APP_ENABLED).await,
+        system: setting_is_on(pool, KEY_SYSTEM_ENABLED).await,
+    }
+}
+
+/// Resolves whether `channel_id` should be checked, whether Shorts are announced, and which
+/// delivery targets (in-app inbox and/or OS system notifications) apply.
+fn resolve_channel_policy(
+    channel_id: &str,
+    enabled_map: &HashMap<String, bool>,
+    rules: &HashMap<String, ChannelRule>,
+    default_all: bool,
+    global_shorts: bool,
+    global_delivery: Delivery,
+) -> Option<(bool, Delivery)> {
+    let channel_enabled = enabled_map.get(channel_id).copied().unwrap_or(default_all);
+    if !channel_enabled {
+        return None;
+    }
+    let rule = rules.get(channel_id);
+    let delivery = Delivery {
+        in_app: rule.and_then(|r| r.in_app).unwrap_or(global_delivery.in_app),
+        system: rule.and_then(|r| r.system).unwrap_or(global_delivery.system),
+    };
+    if !delivery.any() {
+        return None;
+    }
+    let announce_shorts = rule.and_then(|r| r.shorts).unwrap_or(global_shorts);
+    Some((announce_shorts, delivery))
+}
+
+fn push_unique_targeted(
+    pending: &mut Vec<TargetedNotification>,
+    seen: &mut HashMap<String, Option<usize>>,
+    entry: PendingNotification,
+    delivery: Delivery,
+) {
+    match seen.get(&entry.video_id) {
+        Some(Some(idx)) => {
+            if let Some(existing) = pending.get_mut(*idx) {
+                existing.delivery.merge(delivery);
+            }
+        }
+        Some(None) => {}
+        None => {
+            seen.insert(entry.video_id.clone(), Some(pending.len()));
+            pending.push(TargetedNotification { entry, delivery });
+        }
+    }
 }
 
 async fn setting_is_on(pool: &sqlx::SqlitePool, key: &str) -> bool {
@@ -249,44 +358,62 @@ pub async fn poll_subscriptions(app: &AppHandle, pool: &sqlx::SqlitePool) -> App
     }
 
     let enabled = load_enabled_map(pool).await;
-    let targets: Vec<StoredSubscription> = load_subscriptions(pool)
+    let rules = load_channel_rules(pool).await;
+    let default_all = channel_default_all(pool).await;
+    let global_shorts = setting_is_on(pool, KEY_SHORTS_CONTENT).await
+        && setting_is_on(pool, KEY_SUBSCRIPTION_SHORTS).await
+        && setting_is_on(pool, KEY_NOTIFY_SHORTS).await;
+    let global = global_delivery(pool).await;
+    let targets: Vec<(StoredSubscription, bool, Delivery)> = load_subscriptions(pool)
         .await
         .into_iter()
-        .filter(|sub| enabled.get(&sub.id).copied().unwrap_or(true))
+        .filter_map(|sub| {
+            let (announce_shorts, delivery) = resolve_channel_policy(
+                &sub.id,
+                &enabled,
+                &rules,
+                default_all,
+                global_shorts,
+                global,
+            )?;
+            Some((sub, announce_shorts, delivery))
+        })
         .collect();
 
     if targets.is_empty() {
         return Ok(0);
     }
+    let any_system_target = targets.iter().any(|(_, _, delivery)| delivery.system);
+    let _ = any_system_target;
 
     let client = crate::api::http::shared_client();
     let yt = app.state::<YoutubeService>();
-    let announce_shorts = setting_is_on(pool, KEY_SHORTS_CONTENT).await
-        && setting_is_on(pool, KEY_SUBSCRIPTION_SHORTS).await
-        && setting_is_on(pool, KEY_NOTIFY_SHORTS).await;
-    let mut pending: Vec<PendingNotification> = Vec::new();
-    let mut seen = HashSet::new();
+    let yt_ref: &YoutubeService = &yt;
+    let mut pending: Vec<TargetedNotification> = Vec::new();
+    let mut seen: HashMap<String, Option<usize>> = HashMap::new();
     for chunk in targets.chunks(CHANNEL_CHUNK) {
-        let fetches = chunk
-            .iter()
-            .map(|sub| check_channel(&yt, client, pool, sub, announce_shorts));
-        for result in futures_util::future::join_all(fetches).await {
+        let fetches = chunk.iter().map(|(sub, announce_shorts, delivery)| {
+            let (announce_shorts, delivery) = (*announce_shorts, *delivery);
+            async move { (check_channel(yt_ref, client, pool, sub, announce_shorts).await, delivery) }
+        });
+        for (result, delivery) in futures_util::future::join_all(fetches).await {
             match result {
-                // A collaboration two followed channels both list must still notify once.
-                Ok(entries) => pending.extend(
-                    entries
-                        .into_iter()
-                        .filter(|entry| seen.insert(entry.video_id.clone())),
-                ),
+                // A collaboration two followed channels both list must still notify once,
+                // keeping the union of both channels' delivery targets.
+                Ok(entries) => {
+                    for entry in entries {
+                        push_unique_targeted(&mut pending, &mut seen, entry, delivery);
+                    }
+                }
                 Err(error) => tracing::warn!(%error, "Subscription channel check failed"),
             }
         }
     }
 
-    deliver(app, pool, &pending).await
+    deliver_targeted(app, pool, &pending).await
 }
 
-/// Keeps these in the inbox, tells the page and shows them as system notifications.
+/// Keeps these in the inbox and/or shows them as system notifications according to global settings.
 pub(crate) async fn deliver(
     app: &AppHandle,
     pool: &sqlx::SqlitePool,
@@ -295,11 +422,31 @@ pub(crate) async fn deliver(
     if pending.is_empty() {
         return Ok(0);
     }
+    let delivery = global_delivery(pool).await;
+    if !delivery.any() {
+        return Ok(0);
+    }
+    let targeted: Vec<TargetedNotification> = pending
+        .iter()
+        .cloned()
+        .map(|entry| TargetedNotification { entry, delivery })
+        .collect();
+    deliver_targeted(app, pool, &targeted).await
+}
+
+async fn deliver_targeted(
+    app: &AppHandle,
+    pool: &sqlx::SqlitePool,
+    pending: &[TargetedNotification],
+) -> AppResult<usize> {
+    if pending.is_empty() {
+        return Ok(0);
+    }
 
     let client = crate::api::http::shared_client();
     let created_at = now_millis();
     let mut created: Vec<db::notifications::NotificationRecord> = Vec::with_capacity(pending.len());
-    for entry in pending {
+    for entry in pending.iter().filter(|item| item.delivery.in_app).map(|item| &item.entry) {
         let record = db::notifications::NewNotification {
             video_id: entry.video_id.clone(),
             title: entry.title.clone(),
@@ -327,16 +474,22 @@ pub(crate) async fn deliver(
         }
     }
 
-    if created.is_empty() {
-        return Ok(0);
+    if !created.is_empty() {
+        if let Err(error) = app.emit(NEW_NOTIFICATIONS_EVENT, &created) {
+            tracing::warn!(%error, "Failed to emit new-notifications event");
+        }
+    }
+    let system_pending: Vec<PendingNotification> = pending
+        .iter()
+        .filter(|item| item.delivery.system)
+        .map(|item| item.entry.clone())
+        .collect();
+    if !system_pending.is_empty() {
+        post_native_toast(app, client, &system_pending).await;
     }
 
-    if let Err(error) = app.emit(NEW_NOTIFICATIONS_EVENT, &created) {
-        tracing::warn!(%error, "Failed to emit new-notifications event");
-    }
-    post_native_toast(app, client, pending).await;
-
-    Ok(created.len())
+    let system_only = pending.iter().filter(|item| item.delivery.system && !item.delivery.in_app).count();
+    Ok(created.len() + system_only)
 }
 
 /// Spawns the resident poll loop. Reads the interval from settings each cycle so
@@ -415,5 +568,42 @@ mod tests {
         assert!(!should_announce(&short, &reels, false));
         assert!(!should_announce(&tab_says, &reels, false));
         assert!(should_announce(&plain, &reels, false));
+    }
+
+    #[test]
+    fn channel_default_none_only_checks_explicitly_enabled_channels() {
+        let enabled = HashMap::from([("UC_ON".to_string(), true)]);
+        let rules = HashMap::new();
+        let both = Delivery { in_app: true, system: true };
+        assert_eq!(resolve_channel_policy("UC_ON", &enabled, &rules, false, false, both), Some((false, both)));
+        assert_eq!(resolve_channel_policy("UC_OTHER", &enabled, &rules, false, false, both), None);
+    }
+
+    #[test]
+    fn per_channel_shorts_and_delivery_rules_override_global_defaults() {
+        let enabled = HashMap::new();
+        let rules = HashMap::from([
+            ("UC_SYS".to_string(), ChannelRule { shorts: Some(true), in_app: Some(false), system: Some(true) }),
+            ("UC_OFF".to_string(), ChannelRule { shorts: None, in_app: Some(false), system: Some(false) }),
+        ]);
+        let in_app_only = Delivery { in_app: true, system: false };
+        assert_eq!(
+            resolve_channel_policy("UC_SYS", &enabled, &rules, true, false, in_app_only),
+            Some((true, Delivery { in_app: false, system: true }))
+        );
+        assert_eq!(resolve_channel_policy("UC_OFF", &enabled, &rules, true, true, in_app_only), None);
+    }
+
+    #[test]
+    fn collaboration_merges_delivery_targets_for_same_video() {
+        let make = |id: &str| PendingNotification {
+            video_id: id.to_string(), title: "Collab".to_string(), channel_id: Some("UC1".to_string()),
+            channel_name: "Channel".to_string(), thumbnail_url: None, published_text: None, kind: KIND_NEW_VIDEO,
+        };
+        let (mut pending, mut seen) = (Vec::new(), HashMap::new());
+        push_unique_targeted(&mut pending, &mut seen, make("v1"), Delivery { in_app: true, system: false });
+        push_unique_targeted(&mut pending, &mut seen, make("v1"), Delivery { in_app: false, system: true });
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].delivery, Delivery { in_app: true, system: true });
     }
 }
