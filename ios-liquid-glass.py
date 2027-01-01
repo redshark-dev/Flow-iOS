@@ -1685,34 +1685,22 @@ replace_optional(
     "  onSearchClear,\n"
     "}) => (\n",
     "export const ChannelTabs: React.FC<ChannelTabsProps> = ({\n"
-    "  tabs,\n"
-    "  activeKind,\n"
-    "  onTabChange,\n"
-    "  searchQuery,\n"
-    "  onSearchQueryChange,\n"
-    "  onSearchSubmit,\n"
-    "  onSearchClear,\n"
-    "  searchOpen,\n"
-    "  onSearchOpenChange,\n"
+    "  tabs, activeKind, onTabChange, searchQuery, onSearchQueryChange, onSearchSubmit, onSearchClear, searchOpen, onSearchOpenChange,\n"
     "}) => {\n"
     "  const scrollerRef = useRef<HTMLDivElement>(null);\n"
     "  const [edgeFade, setEdgeFade] = useState({ start: false, end: false });\n"
     "  const updateEdgeFade = useCallback(() => {\n"
     "    const el = scrollerRef.current;\n"
     "    if (!el) return;\n"
-    "    const max = el.scrollWidth - el.clientWidth;\n"
-    "    const pos = Math.abs(el.scrollLeft);\n"
-    "    const start = max > 2 && pos > 6;\n"
-    "    const end = max > 2 && pos < max - 6;\n"
+    "    const max = el.scrollWidth - el.clientWidth, pos = Math.abs(el.scrollLeft);\n"
+    "    const start = max > 2 && pos > 6, end = max > 2 && pos < max - 6;\n"
     "    setEdgeFade((p) => (p.start === start && p.end === end ? p : { start, end }));\n"
     "  }, []);\n"
     "  useEffect(() => {\n"
     "    if (!IS_ADAPTIVE_LAYOUT) return;\n"
     "    updateEdgeFade();\n"
-    "    const el = scrollerRef.current;\n"
-    '    if (!el || typeof ResizeObserver === "undefined") return;\n'
-    "    const observer = new ResizeObserver(updateEdgeFade);\n"
-    "    observer.observe(el);\n"
+    '    const el = scrollerRef.current; if (!el || typeof ResizeObserver === "undefined") return;\n'
+    "    const observer = new ResizeObserver(updateEdgeFade); observer.observe(el);\n"
     "    return () => observer.disconnect();\n"
     "  }, [tabs, updateEdgeFade]);\n"
     "  useEffect(() => {\n"
@@ -1721,62 +1709,31 @@ replace_optional(
     "  }, [activeKind]);\n"
     "  if (IS_ADAPTIVE_LAYOUT) {\n"
     "    const showSearchBar = Boolean(searchOpen) || Boolean(searchQuery);\n"
-    "    const maskImage =\n"
-    "      edgeFade.start && edgeFade.end\n"
-    '        ? "linear-gradient(to right, transparent 0, black 20px, black calc(100% - 20px), transparent 100%)"\n'
-    "        : edgeFade.start\n"
-    '          ? "linear-gradient(to right, transparent 0, black 20px, black 100%)"\n'
-    "          : edgeFade.end\n"
-    '            ? "linear-gradient(to right, black 0, black calc(100% - 20px), transparent 100%)"\n'
-    "            : undefined;\n"
+    "    const maskImage = edgeFade.start && edgeFade.end\n"
+    '      ? "linear-gradient(to right, transparent 0, black 20px, black calc(100% - 20px), transparent 100%)"\n'
+    '      : edgeFade.start ? "linear-gradient(to right, transparent 0, black 20px, black 100%)"\n'
+    '      : edgeFade.end ? "linear-gradient(to right, black 0, black calc(100% - 20px), transparent 100%)" : undefined;\n'
     "    return (\n"
     '      <div className="sticky top-0 z-40 w-full border-b border-outline-soft/80 bg-background/95 backdrop-blur-md">\n'
     "        {showSearchBar && (\n"
     '          <div className="flex items-center gap-2 border-b border-outline-soft/60 px-4 py-2">\n'
-    "            <SearchInput\n"
-    "              autoFocus\n"
-    "              value={searchQuery}\n"
-    "              onChange={(e) => onSearchQueryChange(e.target.value)}\n"
-    "              onKeyDown={(e) => {\n"
-    '                if (e.key === "Enter") onSearchSubmit();\n'
-    '                if (e.key === "Escape") { onSearchClear(); onSearchOpenChange?.(false); }\n'
-    "              }}\n"
-    '              placeholder={getString("channel_search_placeholder")}\n'
-    '              containerClassName="min-w-0 flex-1"\n'
-    '              className="h-9 rounded-full"\n'
-    "            />\n"
-    "            <button\n"
-    '              type="button"\n'
-    '              aria-label={getString("channel_search_clear")}\n'
-    "              onClick={() => { onSearchClear(); onSearchOpenChange?.(false); }}\n"
-    '              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-container-high/80 text-chrome-neutral-300 active:bg-surface-container-highest"\n'
-    "            >\n"
+    "            <SearchInput autoFocus value={searchQuery} onChange={(e) => onSearchQueryChange(e.target.value)}\n"
+    '              onKeyDown={(e) => { if (e.key === "Enter") onSearchSubmit(); if (e.key === "Escape") { onSearchClear(); onSearchOpenChange?.(false); } }}\n'
+    '              placeholder={getString("channel_search_placeholder")} containerClassName="min-w-0 flex-1" className="h-9 rounded-full" />\n'
+    '            <button type="button" aria-label={getString("channel_search_clear")} onClick={() => { onSearchClear(); onSearchOpenChange?.(false); }}\n'
+    '              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-container-high/80 text-chrome-neutral-300 active:bg-surface-container-highest">\n'
     "              <X size={16} />\n"
     "            </button>\n"
     "          </div>\n"
     "        )}\n"
-    "        <div\n"
-    "          ref={scrollerRef}\n"
-    '          role="tablist"\n'
-    '          aria-label={getString("channel_tabs_label")}\n'
-    "          onScroll={updateEdgeFade}\n"
+    '        <div ref={scrollerRef} role="tablist" aria-label={getString("channel_tabs_label")} onScroll={updateEdgeFade}\n'
     "          style={maskImage ? { WebkitMaskImage: maskImage, maskImage } : undefined}\n"
-    '          className="hide-scrollbar flex h-11 items-center gap-1 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"\n'
-    "        >\n"
+    '          className="hide-scrollbar flex h-11 items-center gap-1 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">\n'
     "          {tabs.map((tab) => {\n"
     "            const selected = tab.kind === activeKind;\n"
     "            return (\n"
-    "              <button\n"
-    "                key={tab.kind}\n"
-    '                type="button"\n'
-    '                role="tab"\n'
-    "                data-channel-tab={tab.kind}\n"
-    "                aria-selected={selected}\n"
-    "                onClick={() => onTabChange(tab)}\n"
-    "                className={`relative flex h-full shrink-0 items-center whitespace-nowrap px-3 text-sm font-semibold transition-colors active:opacity-70 ${\n"
-    '                  selected ? "text-chrome-neutral-100" : "text-chrome-neutral-400"\n'
-    "                }`}\n"
-    "              >\n"
+    '              <button key={tab.kind} type="button" role="tab" data-channel-tab={tab.kind} aria-selected={selected} onClick={() => onTabChange(tab)}\n'
+    '                className={`relative flex h-full shrink-0 items-center whitespace-nowrap px-3 text-sm font-semibold transition-colors active:opacity-70 ${selected ? "text-chrome-neutral-100" : "text-chrome-neutral-400"}`}>\n'
     "                {tabLabel(tab)}\n"
     '                {selected && <span className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-full bg-primary" />}\n'
     "              </button>\n"
@@ -1903,32 +1860,16 @@ replace_optional(
     "            </Button>\n",
     "            <ChannelNoteButton channelInfo={channelInfo} compact={IS_ADAPTIVE_LAYOUT} />\n"
     "            {IS_ADAPTIVE_LAYOUT ? (\n"
-    "              <button\n"
-    '                type="button"\n'
-    '                aria-label={getString("share")}\n'
-    "                onClick={() => void shareChannel(channelInfo)}\n"
-    '                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-container-high text-chrome-neutral-200 transition-colors hover:bg-surface-container-highest active:scale-95"\n'
-    "              >\n"
+    '              <button type="button" aria-label={getString("share")} onClick={() => void shareChannel(channelInfo)}\n'
+    '                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-container-high text-chrome-neutral-200 transition-colors hover:bg-surface-container-highest active:scale-95">\n'
     "                <Share2 size={17} />\n"
     "              </button>\n"
     "            ) : (\n"
-    '              <Button variant="tonal" onClick={() => void shareChannel(channelInfo)}>\n'
-    "                <Share2 size={16} />\n"
-    '                {getString("share")}\n'
-    "              </Button>\n"
+    '              <Button variant="tonal" onClick={() => void shareChannel(channelInfo)}><Share2 size={16} />{getString("share")}</Button>\n'
     "            )}\n"
     "            {IS_ADAPTIVE_LAYOUT && onToggleSearch && (\n"
-    "              <button\n"
-    '                type="button"\n'
-    '                aria-label={getString("channel_search_placeholder")}\n'
-    "                aria-pressed={Boolean(searchOpen)}\n"
-    "                onClick={onToggleSearch}\n"
-    "                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors active:scale-95 ${\n"
-    "                  searchOpen\n"
-    '                    ? "bg-primary/20 text-primary ring-1 ring-primary/40"\n'
-    '                    : "bg-surface-container-high text-chrome-neutral-200 hover:bg-surface-container-highest"\n'
-    "                }`}\n"
-    "              >\n"
+    '              <button type="button" aria-label={getString("channel_search_placeholder")} aria-pressed={Boolean(searchOpen)} onClick={onToggleSearch}\n'
+    '                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors active:scale-95 ${searchOpen ? "bg-primary/20 text-primary ring-1 ring-primary/40" : "bg-surface-container-high text-chrome-neutral-200 hover:bg-surface-container-highest"}`}>\n'
     "                <Search size={17} />\n"
     "              </button>\n"
     "            )}\n",
